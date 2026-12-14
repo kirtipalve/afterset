@@ -665,3 +665,32 @@ a.map-panel:hover b { color:var(--secondary); }
   .ps-stats { grid-template-columns:repeat(3,1fr);row-gap:22px; }
   .ps-stats > div:nth-child(3n+1) { padding-left:0;border-left:0; }
 }
+
+/* ---------------------------------------------------------------- left bar (desktop, signed in) */
+.ps-rail { display: none; }
+@media (min-width: 761px) {
+  .product-screen.with-rail { padding-left: 232px; }
+  .with-rail .ps-nav { display: none; }
+  .with-rail .ps-shell { padding-top: 48px; }
+  .with-rail .own-profile-tabs { display: none; }
+  .with-rail .toast-stack { left: auto; }
+  .with-rail .ps-page-head > .ps-btn[href="/add"] { display: none; } /* the left bar has Add a show */
+  .ps-rail { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: 232px; display: flex; flex-direction: column; gap: 14px; padding: 22px 14px 16px; border-right: 1px solid var(--divider); background: var(--page); overflow-y: auto; }
+  .ps-rail > .logo { padding: 2px 10px 8px; }
+  .ps-rail label { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid var(--divider); border-radius: 8px; background: var(--surface); color: var(--hint); }
+  .ps-rail label:focus-within { border-color: var(--secondary); }
+  .ps-rail label input { min-width: 0; width: 100%; border: 0; outline: 0; background: none; color: var(--text); font-size: 12px; }
+  .ps-rail > .ps-btn { justify-content: center; }
+  .ps-rail nav, .rail-foot { display: flex; flex-direction: column; gap: 2px; }
+  .ps-rail nav { margin-top: 6px; }
+  .ps-rail nav a, .rail-foot > a { height: 38px; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 13.5px; }
+  .ps-rail nav a:hover, .rail-foot > a:hover { color: var(--text); background: var(--surface); }
+  .ps-rail nav a.active, .rail-foot > a.active { color: var(--text); background: var(--surface); }
+  .ps-rail a.active svg { color: var(--accent); }
+  .rail-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--divider); }
+  .rail-foot > a.rail-me { height: 52px; }
+  .rail-me .ps-avatar { flex: none; margin: 0; }
+  .rail-me span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .rail-me strong { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-me small { color: var(--hint); font-family: var(--mono), monospace; font-size: 11px; }
+}

@@ -16,7 +16,17 @@ export function Nav() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const u = lib.user.username;
-  const section = path === "/" ? "Home" : path.startsWith(`/${u}/diary`) ? "Diary" : path.startsWith(`/${u}/list`) ? "Lists" : path.startsWith(`/${u}/stats`) ? "Stats" : path === `/${u}` ? "Profile" : "";
+  const section =
+    path === "/" ? "Home"
+    : path.startsWith("/search") ? "Search"
+    : path.startsWith("/settings") ? "Settings"
+    : path.startsWith(`/${u}/diary`) || path.startsWith(`/${u}/entry`) ? "Diary"
+    : path.startsWith(`/${u}/reviews`) ? "Reviews"
+    : path.startsWith(`/${u}/list`) ? "Lists"
+    : path.startsWith(`/${u}/want-to-see`) ? "Want to see"
+    : path.startsWith(`/${u}/stats`) ? "Stats"
+    : path === `/${u}` ? "Profile"
+    : "";
 
   if (ready && !signedIn)
     return (
@@ -41,8 +51,52 @@ export function Nav() {
     { label: "Lists", href: `/${u}/lists` },
     { label: "Stats", href: `/${u}/stats` },
   ];
+  const rail: { label: string; href: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
+    { label: "Home", href: "/", icon: "home" },
+    { label: "Diary", href: `/${u}/diary`, icon: "book" },
+    { label: "Reviews", href: `/${u}/reviews`, icon: "star" },
+    { label: "Lists", href: `/${u}/lists`, icon: "list" },
+    { label: "Want to see", href: `/${u}/want-to-see`, icon: "eye" },
+    { label: "Stats", href: `/${u}/stats`, icon: "chart" },
+  ];
+  const railLink = (l: (typeof rail)[number]) => (
+    <Link key={l.label} href={l.href} className={cn(section === l.label && "active")} aria-current={section === l.label ? "page" : undefined}>
+      <Icon name={l.icon} size={18} />
+      <span>{l.label}</span>
+    </Link>
+  );
   return (
     <>
+      {/* Desktop: fixed left bar. Mobile keeps the top bar and bottom tabs below. */}
+      <aside className="ps-rail" aria-label="Main">
+        <Logo />
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            router.push(`/search?q=${encodeURIComponent(q)}`);
+          }}
+        >
+          <label>
+            <Icon name="search" size={16} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Afterset" aria-label="Search Afterset" />
+          </label>
+        </form>
+        <Btn primary icon="plus" href="/add">
+          Add a show
+        </Btn>
+        <nav>{rail.map(railLink)}</nav>
+        <div className="rail-foot">
+          {railLink({ label: "Settings", href: "/settings", icon: "settings" })}
+          <Link href={`/${u}`} className={cn("rail-me", section === "Profile" && "active")} aria-current={section === "Profile" ? "page" : undefined}>
+            <Avatar name={lib.user.displayName} url={lib.user.avatarUrl} />
+            <span>
+              <strong>{lib.user.displayName}</strong>
+              <small>@{u}</small>
+            </span>
+          </Link>
+        </div>
+      </aside>
       <header className="ps-nav">
         <div className="ps-nav-inner">
           <Logo />
@@ -102,8 +156,9 @@ export function Nav() {
 }
 
 export function Screen({ children, className }: { children: ReactNode; className?: string }) {
+  const { signedIn, ready } = useStore();
   return (
-    <div className="product-screen">
+    <div className={cn("product-screen", ready && signedIn && "with-rail")}>
       <Nav />
       <main className={cn("ps-shell", className)}>{children}</main>
     </div>
