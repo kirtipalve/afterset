@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AmbientSound from "@/components/AmbientSound";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { Ambient, Loading, Screen } from "@/components/Shell";
@@ -39,9 +40,6 @@ function PosterWall() {
   );
 }
 
-// Sound: DESIGN.md asks for an optional, muted-by-default ambient loop. There is no
-// original or licensed track yet, so sound stays off and no toggle is shown.
-// See design/afterset-v2/PROGRESS.md.
 function Landing() {
   return (
     <div className="landing">
@@ -69,6 +67,7 @@ function Landing() {
         </div>
       </main>
       <PosterWall />
+      <div style={{position:"absolute",bottom:16,left:"6%"}}><AmbientSound /></div>
     </div>
   );
 }
@@ -110,6 +109,7 @@ function Home() {
       <header className="home-head" style={rise()}>
         <div className="home-topline">
           <span className="kicker">{dateLabel}</span>
+          <AmbientSound />
           <Btn primary icon="plus" href="/add">Log a show</Btn>
         </div>
         <div className="home-greeting">
