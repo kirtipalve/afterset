@@ -77,7 +77,7 @@ function Landing() {
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 5 ? "Late night" : h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening";
+  return h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
 const MONTH_DAY = (iso: string) => MONTHS_LONG[parseDate(iso).getMonth()];
@@ -91,7 +91,7 @@ function Home() {
   const year = Number(today.slice(0, 4));
   const lifetime = useMemo(() => computeStats(lib), [lib]);
   const thisYear = useMemo(() => computeStats(lib, year), [lib, year]);
-  const going = planned.filter((e) => e.event.startDate >= today);
+  const going = planned.filter((e) => (e.event.endDate ?? e.event.startDate) >= today);
   const missed = planned.filter((e) => (e.event.endDate ?? e.event.startDate) < today);
 
   const md = today.slice(5);
@@ -99,7 +99,7 @@ function Home() {
   const thisMonth = onThisDay.length ? [] : entries.filter((e) => e.event.startDate.slice(5, 7) === md.slice(0, 2) && e.event.startDate.slice(0, 4) !== today.slice(0, 4));
   const memory = onThisDay[0] ?? thisMonth[0];
   const d = new Date();
-  const dateLabel = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const dateLabel = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
   const first = lib.user.displayName.split(" ")[0];
   const empty = entries.length === 0 && going.length === 0;
   let i = 0;
@@ -108,16 +108,16 @@ function Home() {
   return (
     <Screen ambient className="home rise">
       <header className="home-head" style={rise()}>
-        <div>
+        <div className="home-topline">
           <span className="kicker">{dateLabel}</span>
+          <Btn primary icon="plus" href="/add">Log a show</Btn>
+        </div>
+        <div className="home-greeting">
           <h1>
             {greeting()}, {first}.
           </h1>
-          <p>{empty ? "Your diary starts with one night." : "A little more of your life in music."}</p>
+          <p>{empty ? "Your diary starts with one night." : "Every night has a story."}</p>
         </div>
-        <Btn primary icon="plus" href="/add">
-          Log a show
-        </Btn>
       </header>
 
       {entries.length > 0 && (
@@ -174,19 +174,18 @@ function Home() {
         <section className="home-section" style={rise()}>
           <div className="home-section-head">
             <h2>Coming up</h2>
+            <span className="home-plan-count">{going.length} planned</span>
           </div>
           <div className="home-upcoming">
-            {going.slice(0, 4).map((e) => {
+            {going.map((e) => {
               const n = daysUntil(e.event.startDate);
               return (
                 <Link href={`/${u}/entry/${e.attendance.id}`} className="home-event" key={e.attendance.id}>
-                  <EntryCover entry={e} size="sm" />
+                  <EntryCover entry={e} fluid />
                   <div>
-                    <small>{n === 0 ? "Tonight" : n === 1 ? "Tomorrow" : `In ${n} days`}</small>
                     <h3>{e.event.name}</h3>
-                    <p>
-                      {e.venue.name} · {e.venue.city}
-                    </p>
+                    <p>{parseDate(e.event.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · {e.venue.city}</p>
+                    <small className="home-countdown">{n < 0 ? "Ongoing" : n === 0 ? "Tonight" : n === 1 ? "Tomorrow" : `In ${n} days`}</small>
                   </div>
                 </Link>
               );
