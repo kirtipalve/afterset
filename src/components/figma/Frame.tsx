@@ -52,7 +52,10 @@ export function AppFrame({ children, home, reveal = false, legacyClassName }: { 
       {home && <Aura home reveal={reveal} />}
       <Navigation reveal={reveal} />
       {legacyClassName !== undefined
-        ? <main ref={main} tabIndex={-1} className="relative pb-[100px] outline-none sm:ml-16 sm:pb-8"><div className={legacyClassName}>{children}</div></main>
+        ? <main ref={main} tabIndex={-1} className="figma-legacy relative px-5 pt-8 pb-[100px] outline-none sm:ml-16 sm:px-9 sm:pt-11 sm:pb-8 lg:px-12">
+          {/* Same 1032px content column and padding as the Figma screens */}
+          <div className={`mx-auto w-full max-w-[1032px] ${legacyClassName}`}>{children}</div>
+        </main>
         : <main ref={main} tabIndex={-1} className="relative animate-[afterset-enter_180ms_ease-out] px-5 pt-8 pb-[100px] outline-none sm:ml-16 sm:px-9 sm:pt-11 sm:pb-8 lg:px-12">
           <div className="mx-auto w-full max-w-[1032px]">{children}</div>
         </main>}

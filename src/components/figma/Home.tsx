@@ -10,15 +10,16 @@ import { toShow } from "./adapt";
 import { AppFrame } from "./Frame";
 import { LogButton, Metrics, Orbit, ShowCard, format, isoDay, sec, toDate, type Show } from "./kit";
 
-const REVEAL_KEY = "afterset:home-revealed";
+/** Set once Home has appeared in this page load; client-side returns to Home skip the sequence. */
+let revealedThisLoad = false;
 
-/** The arrival sequence plays on the first visit to Home in a browser session, as in the export. */
+/** The arrival sequence plays the first time Home appears after the app loads, as in the export. */
 function useReveal() {
-  const [reveal, setReveal] = useState(false);
+  // Decided on the first render so the page never flashes fully visible before fading in.
+  // (Home only renders in the browser, after the saved diary has loaded.)
+  const [reveal, setReveal] = useState(() => typeof window !== "undefined" && !revealedThisLoad);
   useEffect(() => {
-    if (sessionStorage.getItem(REVEAL_KEY)) return;
-    sessionStorage.setItem(REVEAL_KEY, "1");
-    setReveal(true);
+    revealedThisLoad = true;
   }, []);
   useEffect(() => {
     if (!reveal) return;

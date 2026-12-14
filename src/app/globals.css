@@ -932,6 +932,9 @@ a:hover > .ps-cover, a:focus-visible > .ps-cover { transform: scale(1.02); }
 .settings-block + .settings-block { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--divider); }
 .settings-block > h3 { margin: 0 0 16px; font-size: 15px; font-weight: 700; }
 
+/* Older screens inside the Figma frame use its content column instead of their own width */
+.figma-legacy .ps-shell { width: auto; margin: 0 auto; padding-top: 0; }
+
 /* toasts sit above the phone navigation */
 @media (max-width: 639px) { body:has(.figma-nav) .toast-stack { bottom: 84px; } }
 } /* end @layer legacy */
