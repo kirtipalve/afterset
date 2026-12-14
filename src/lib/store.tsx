@@ -78,6 +78,8 @@ interface StoreValue {
   /** Signed in to the sample diary rather than an account. */
   demo: boolean;
   logExperience: (input: LogInput) => Promise<string>;
+  /** Writes pending changes now. With an attendance id, first waits for it to be in the library. */
+  saveNow: (attendanceId?: string) => Promise<void>;
   updateReview: (attendanceId: string, patch: Partial<Omit<Review, "id" | "attendanceId">>) => void;
   updateAttendance: (attendanceId: string, patch: Partial<Pick<Attendance, "friendIds" | "performanceIds" | "status" | "ticket" | "liked" | "tags" | "sets" | "coverPhotoId">>) => void;
   setFriendsByName: (attendanceId: string, names: string[]) => void;
@@ -219,6 +221,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onHide);
     };
   }, [flush]);
+
+  const saveNow = useCallback(async (attendanceId?: string) => {
+    for (let i = 0; attendanceId && i < 40 && !libRef.current.attendances.some((a) => a.id === attendanceId); i++) await new Promise((r) => setTimeout(r, 50));
+    dirty.current = false;
+    await providerRef.current.save(libRef.current);
+  }, []);
 
   const mutate = useCallback((fn: (l: Library) => Library) => {
     dirty.current = true;
@@ -416,6 +424,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSignedIn(true);
       },
       logExperience,
+      saveNow,
       updateReview: (attendanceId, patch) =>
         mutate((l) => {
           const prev = l.reviews.find((r) => r.attendanceId === attendanceId);
@@ -544,7 +553,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!wasDemo) await getSupabase()?.auth.signOut();
       },
     }),
-    [lib, ready, mode, sessionEmail, saveError, toasts, toast, logExperience, mutate, signedIn],
+    [lib, ready, mode, sessionEmail, saveError, toasts, toast, logExperience, saveNow, mutate, signedIn],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

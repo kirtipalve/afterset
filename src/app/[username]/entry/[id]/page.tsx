@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ProfilePage } from "@/components/Profile";
 import { NotFoundBlock } from "@/components/Shell";
+import { EntryCompanions } from "@/components/figma/Social";
 import { Avatar, Btn, EntryCover, Field, Heart, Icon, StarInput, Stars, TagField, TextArea, Toggle, photoStyle } from "@/components/ui";
 import { getEntry } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
@@ -207,6 +208,7 @@ function EntryView({ lib, e, owner, u }: { lib: Library; e: Entry; owner: boolea
             </dd>
           </div>
         </dl>
+        <EntryCompanions attendanceId={e.attendance.id} owner={owner} />
         <div className="details-foot">
           <Link href={`/show/${e.event.id}`}>Show details →</Link>
           {owner && (
@@ -366,6 +368,7 @@ function EditEntry({ e, lib, onDone }: { e: Entry; lib: Library; onDone: () => v
         )}
         <TagField label="TAGS" values={tags} onChange={setTags} suggestions={[...new Set(lib.attendances.flatMap((a) => a.tags ?? []))]} />
         <TagField label="WENT WITH" values={friends} onChange={setFriends} suggestions={lib.friends.map((f) => f.name)} placeholder="Add a name…" />
+        <EntryCompanions attendanceId={e.attendance.id} owner />
         <div className="two-fields">
           <Field label="TICKET PRICE" value={price} onChange={setPrice} />
           <Field label="SECTION" value={section} onChange={setSection} />

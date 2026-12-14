@@ -20,7 +20,11 @@ import { CITIES } from "@/lib/geo";
 import { useStore, type ArtistPick, type LogInput } from "@/lib/store";
 import type { Library } from "@/lib/types";
 import { fileToDataUrl, todayISO } from "@/lib/util";
+import { social as socialApi, useSocialAvailable } from "@/lib/social";
 import { Dialog, LogButton, dark, field, light } from "./kit";
+import { PeoplePicker } from "./Social";
+
+type PickedPerson = { id: string; username: string; displayName: string; avatarUrl?: string };
 
 const MAX_PHOTOS = 8;
 const label = "grid gap-1 text-sm";
@@ -166,7 +170,9 @@ function useCityOptions(lib: Library) {
 }
 
 export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; eventId?: string | null; onSaved?: (attendanceId: string) => void }) {
-  const { lib, logExperience, toast } = useStore();
+  const { lib, logExperience, saveNow, toast } = useStore();
+  const social = useSocialAvailable();
+  const [people, setPeople] = useState<PickedPerson[]>([]);
   const uid = useId();
   const today = todayISO();
   const preset = useMemo<CatalogEvent | undefined>(() => (eventId ? catalog.getEvent(eventId, lib) : undefined), [eventId, lib]);
@@ -239,6 +245,16 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
     try {
       const id = await logExperience(input);
       toast(going ? "Added to Going" : "Added to your diary", "ok", title);
+      if (social && people.length) {
+        // The entry has to be in the database before anyone can be tagged on it.
+        try {
+          await saveNow(id);
+          const n = await socialApi.tag(id, people.map((p) => p.id));
+          if (n) toast(n === 1 ? "Tag sent" : `${n} tags sent`, "ok", "They’ll show on this entry once confirmed.");
+        } catch (e) {
+          toast("Saved, but the tags weren’t sent", "error", `${(e as Error).message} Try again from the entry.`);
+        }
+      }
       onSaved?.(id);
       close();
     } catch {
@@ -299,7 +315,8 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
               <label className={label}>Favourite song<input className={field} maxLength={120} value={song} onChange={(e) => setSong(e.target.value)} /></label>
               <label className={label}>Favourite moment<input className={field} maxLength={200} value={moment} onChange={(e) => setMoment(e.target.value)} /></label>
             </div>}
-            <label className={label}><span>Went with <span className={hint}>(names, separated by commas)</span></span><input className={field} maxLength={300} value={friends} onChange={(e) => setFriends(e.target.value)} list={`${uid}-friends`} /></label>
+            {social && <PeoplePicker value={people} onChange={setPeople} label={<>Went with <span className={hint}>(Afterset people)</span></>} />}
+            <label className={label}><span>{social ? "Others" : "Went with"} <span className={hint}>(names, separated by commas)</span></span><input className={field} maxLength={300} value={friends} onChange={(e) => setFriends(e.target.value)} list={`${uid}-friends`} /></label>
             <datalist id={`${uid}-friends`}>{lib.friends.map((f) => <option key={f.id} value={f.name} />)}</datalist>
             <div className="grid grid-cols-2 gap-3">
               <label className={label}>Ticket price<input className={field} maxLength={20} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="$85" /></label>
