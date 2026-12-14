@@ -35,6 +35,10 @@ export default function Privacy() {
           <strong className="text-ink">What you log:</strong> shows (artist or festival, date, city, venue), ratings, reviews, favourite songs and moments, tags, ticket details, lists,
           artists you want to see, photos, and the names of people you went with.
         </li>
+        <li className={li}>
+          <strong className="text-ink">People:</strong> who you follow, who follows you, follow requests, accounts you block, and the Afterset users you tag as having
+          gone to a show with you.
+        </li>
       </List>
       <p className={p}>“Try the demo” stores nothing on our servers. The sample diary and anything you add to it stay in your browser.</p>
 
@@ -42,8 +46,18 @@ export default function Privacy() {
       <List>
         <li className={li}>
           <strong className="text-ink">Your profile is public by default.</strong> Anyone with the link to your profile can see your diary, reviews, photos, public lists and stats.
-          Turn this off in Settings → Privacy, and only you will see them.
+          Anyone signed in can follow you.
         </li>
+        <li className={li}>
+          <strong className="text-ink">If you make your profile private</strong> in Settings → Privacy, only you and the followers you approve can see your diary, reviews,
+          photos, public lists, stats and bio. Your username, display name, profile photo and follower counts stay visible so people can find you and ask to follow.
+        </li>
+        <li className={li}>People can find you by searching for your username. Afterset never suggests you to others.</li>
+        <li className={li}>
+          When someone tags you on a show, you choose whether to accept. Once accepted, your username appears on their entry to anyone who can see it. You can remove
+          yourself at any time, and nothing is added to your own diary.
+        </li>
+        <li className={li}>Blocking someone removes any follows and tags between you, and stops them seeing your profile while they are signed in.</li>
         <li className={li}>Lists you mark as private are only visible to you.</li>
         <li className={li}>Uploaded photos are stored at web addresses that anyone with the exact address can open, even when your profile is private.</li>
         <li className={li}>
