@@ -5,3 +5,6 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+# Full-length source audio (large); the app serves a trimmed loop from public/audio
+audio-source/
