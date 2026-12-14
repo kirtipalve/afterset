@@ -7,7 +7,7 @@ import { computeStats } from "@/lib/stats";
 import { useStore } from "@/lib/store";
 import { todayISO } from "@/lib/util";
 import { toShow } from "./adapt";
-import { AppFrame, SoundToggle } from "./Frame";
+import { AppFrame } from "./Frame";
 import { LogButton, Metrics, Orbit, ShowCard, format, isoDay, sec, toDate, type Show } from "./kit";
 
 const REVEAL_KEY = "afterset:home-revealed";
@@ -113,7 +113,6 @@ export default function Home() {
             return <article key={label} data-reveal-motion={rid(i === 0 ? "1404" : "1412")} className={classes}>{content}</article>;
           })}
         </section>
-        <footer className="pt-2"><SoundToggle /></footer>
       </div>
     </AppFrame>
   );

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { useAmbientSound } from "@/components/AmbientSound";
 import { useStore } from "@/lib/store";
 import { Aura, Image, dark, icon, nameOf } from "./kit";
 
@@ -71,18 +70,6 @@ export function PublicFrame({ children, signInLink }: { children: ReactNode; sig
         {signInLink && <Link href="/sign-in" className={dark}>Sign in</Link>}
       </header>
       {children}
-    </div>
-  );
-}
-
-/** The export's "♪ Sound off" control, playing the app's ambient MP3. Muted until pressed. */
-export function SoundToggle() {
-  const { element, playing, error, toggle } = useAmbientSound();
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      {element}
-      <button type="button" className={dark} aria-pressed={playing} onClick={toggle}>♪ &nbsp;Sound {playing ? "on" : "off"}</button>
-      {error && <span role="status" className="text-sm text-ink">Audio is unavailable.</span>}
     </div>
   );
 }

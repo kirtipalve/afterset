@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { PublicFrame, SoundToggle } from "./Frame";
+import { PublicFrame } from "./Frame";
 import { Image, light } from "./kit";
 
 /**
@@ -47,8 +47,8 @@ export default function Landing() {
         </div>
         <Archive />
         <footer className="mt-auto flex items-center justify-between gap-3 pt-8 pb-[clamp(24px,3.4vw,48px)]">
-          <SoundToggle />
-          <span className="text-right font-strong text-[10px] font-bold tracking-[1px] text-muted">01 / THE LIVE ARCHIVE</span>
+          {/* The sound switch is fixed in this corner (AmbientPlayer in the root layout) */}
+          <span className="ml-auto text-right font-strong text-[10px] font-bold tracking-[1px] text-muted">01 / THE LIVE ARCHIVE</span>
         </footer>
       </main>
     </PublicFrame>

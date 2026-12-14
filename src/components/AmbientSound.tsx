@@ -1,51 +1,95 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const AMBIENT_SRC = "/audio/ambient.mp3";
+const PREF_KEY = "afterset:sound";
+const VOLUME = 0.25;
 
-/** Opt-in ambient soundtrack: muted until toggled, fades in and out, stops on unmount. */
-export function useAmbientSound() {
+/**
+ * The ambient soundtrack: on by default, remembered per browser, fades in and out.
+ * Browsers refuse sound before the visitor interacts with the page, so when autoplay is
+ * blocked playback starts on the first click, tap or key press instead.
+ */
+export function useAmbientSound(active: boolean, ignoreGestureFrom?: React.RefObject<HTMLElement | null>) {
   const audio = useRef<HTMLAudioElement>(null);
   const frame = useRef(0);
+  const [on, setOn] = useState(true);
   const [playing, setPlaying] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState(false);
+
+  // Read the saved choice after mount (localStorage is not available on the server)
   useEffect(() => {
-    const el = audio.current;
-    return () => { cancelAnimationFrame(frame.current); el?.pause(); };
+    if (localStorage.getItem(PREF_KEY) === "off") setOn(false);
   }, []);
-  function fade(target: number, done?: () => void) {
+
+  const fade = useCallback((target: number, done?: () => void) => {
     const el = audio.current;
     if (!el) return;
     cancelAnimationFrame(frame.current);
     const start = performance.now(), initial = el.volume;
-    function tick(now: number) {
+    const tick = (now: number) => {
       const t = Math.min(1, (now - start) / 900);
-      el!.volume = initial + (target - initial) * t;
+      el.volume = initial + (target - initial) * t;
       if (t < 1) frame.current = requestAnimationFrame(tick);
       else done?.();
-    }
+    };
     frame.current = requestAnimationFrame(tick);
-  }
-  async function toggle() {
+  }, []);
+
+  const start = useCallback(async () => {
     const el = audio.current;
     if (!el) return;
-    if (playing) { setPlaying(false); fade(0, () => el.pause()); return; }
+    if (!el.paused) return fade(VOLUME);
     cancelAnimationFrame(frame.current);
     el.volume = 0;
-    try { await el.play(); setError(false); setPlaying(true); fade(.25); }
-    catch { setError(true); setPlaying(false); }
-  }
-  const element = <audio ref={audio} src={AMBIENT_SRC} loop preload="none" />;
-  return { element, playing, error, toggle };
-}
+    try {
+      await el.play();
+      setPlaying(true);
+      setBlocked(false);
+      setError(false);
+      fade(VOLUME);
+    } catch (e) {
+      setPlaying(false);
+      if ((e as DOMException).name === "NotAllowedError") setBlocked(true);
+      else setError(true);
+    }
+  }, [fade]);
 
-export default function AmbientSound() {
-  const { element, playing, error, toggle } = useAmbientSound();
-  return <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"var(--secondary)",position:"relative",zIndex:2}}>
-    {element}
-    <button type="button" aria-pressed={playing} onClick={toggle} style={{background:"transparent",border:0,color:"inherit",cursor:"pointer",padding:"8px 0",display:"inline-flex",alignItems:"center",gap:7}}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>{playing?<path d="M16 8q5 4 0 8M19 5q8 7 0 14"/>:<path d="m16 9 6 6m0-6-6 6"/>}</svg>
-      Sound {playing?"on":"off"}
-    </button>{error && <span role="status">Audio unavailable</span>}
-  </div>;
+  const stop = useCallback(() => {
+    const el = audio.current;
+    setPlaying(false);
+    if (el && !el.paused) fade(0, () => el.pause());
+  }, [fade]);
+
+  // Play while the choice is "on" on a page that has the soundtrack; fade out elsewhere
+  useEffect(() => {
+    if (on && active) start();
+    else stop();
+  }, [on, active, start, stop]);
+
+  // Autoplay was blocked: start on the first interaction anywhere except the toggle itself
+  useEffect(() => {
+    if (!blocked || !on || !active) return;
+    const go = (e: Event) => {
+      if (ignoreGestureFrom?.current?.contains(e.target as Node)) return;
+      start();
+    };
+    const events = ["pointerdown", "keydown", "touchstart"] as const;
+    events.forEach((t) => document.addEventListener(t, go, { once: true, capture: true }));
+    return () => events.forEach((t) => document.removeEventListener(t, go, { capture: true }));
+  }, [blocked, on, active, start, ignoreGestureFrom]);
+
+  useEffect(() => () => { cancelAnimationFrame(frame.current); audio.current?.pause(); }, []);
+
+  /** Switch pressed. If sound is "on" but still waiting for a gesture, this press starts it. */
+  const toggle = () => {
+    if (on && blocked) return void start();
+    const next = !on;
+    setOn(next);
+    localStorage.setItem(PREF_KEY, next ? "on" : "off");
+  };
+
+  const element = <audio ref={audio} src={AMBIENT_SRC} loop preload="auto" />;
+  return { element, on, playing, blocked, error, toggle };
 }

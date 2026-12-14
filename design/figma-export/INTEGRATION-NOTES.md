@@ -65,5 +65,5 @@ This folder holds a reference copy of the approved Figma Make export: `src/App.t
 - **Not in the export:** the show page, logging (`/add`), stats, profile, settings, search and onboarding (`/welcome`). They keep their existing layout, restyled to the Figma colours and font. Music DNA and Wrapped are built from existing data and components until there are Figma frames for them.
 - **Phone Diary toolbar:** it now wraps onto its own line under 640px. The export overflowed sideways by 97px at 390px wide.
 - **Half stars:** shown as `½`. The export only had whole stars.
-- **Sound on Home:** placed at the end of Home. The export has no Home sound control, so this placement was a judgement call.
+- **Sound control:** a small speaker icon with a switch, fixed in the bottom-left corner on Landing, Sign-in, Welcome and Home (`figma/AmbientPlayer.tsx`, mounted once in the root layout). Sound is on by default and the choice is remembered. Browsers block sound until the first click, tap or key press, so playback starts then. Music keeps playing between those pages and fades out elsewhere. The export used a "♪ Sound off" button in the Landing footer.
 - **Landing archive:** shows the export's concert photos and artist names unchanged. The owner has confirmed the rights to the photos.

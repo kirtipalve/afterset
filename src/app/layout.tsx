@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { Instrument_Serif, Manrope } from "next/font/google";
+import AmbientPlayer from "@/components/figma/AmbientPlayer";
 import { Toasts } from "@/components/Shell";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <StoreProvider>
           {children}
+          <AmbientPlayer />
           <Toasts />
         </StoreProvider>
       </body>
