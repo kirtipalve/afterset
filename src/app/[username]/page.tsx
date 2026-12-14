@@ -2,23 +2,22 @@
 
 import Link from "next/link";
 import { ProfilePage } from "@/components/Profile";
+import { ProfileSocial } from "@/components/figma/Social";
 import { Avatar, Btn, Cover, EntryCover, SectionTitle, StatStrip, Stars } from "@/components/ui";
 import { getEntries, getEntry } from "@/lib/selectors";
 import { musicDna } from "@/lib/insights";
 import { computeStats } from "@/lib/stats";
 import { useStore } from "@/lib/store";
-import { todayISO } from "@/lib/util";
 
 export default function Profile() {
   const { toast } = useStore();
   return (
     <ProfilePage>
-      {({ lib, owner, u }) => {
+      {({ lib, owner, u, summary, onAccessChange }) => {
         const entries = getEntries(lib);
         const stats = computeStats(lib);
         const dna = musicDna(lib);
-        const year = Number(todayISO().slice(0, 4));
-        const thisYear = entries.filter((e) => e.event.startDate.startsWith(String(year))).length;
+        const festivals = entries.filter((e) => e.event.type === "festival").length;
         const top = lib.favourites.map((id) => getEntry(lib, id)).filter((e) => !!e);
         const reviews = entries.filter((e) => e.review?.body).slice(0, 3);
         const lists = (owner ? lib.lists : lib.lists.filter((l) => l.isPublic)).slice(0, 3);
@@ -33,6 +32,7 @@ export default function Profile() {
                 </span>
                 <h1>{lib.user.displayName}</h1>
                 {lib.user.bio && <p>{lib.user.bio}</p>}
+                {summary && <ProfileSocial summary={summary} owner={owner} onAccessChange={onAccessChange} />}
               </div>
               <div className="profile-actions">
                 {owner && <Btn href="/settings">Edit profile</Btn>}
@@ -56,7 +56,7 @@ export default function Profile() {
               values={[
                 [entries.length, "SHOWS"],
                 [stats.uniqueArtists, "ARTISTS"],
-                [thisYear, "THIS YEAR"],
+                [festivals, festivals === 1 ? "FESTIVAL" : "FESTIVALS"],
               ]}
             />
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { Aura, Image, dark, icon, nameOf } from "./kit";
+import { RequestsDot } from "./Social";
 
 const navItems = ["home", "diary", "stats", "settings", "profile"] as const;
 type NavItem = (typeof navItems)[number];
@@ -30,6 +31,7 @@ export function Navigation({ reveal }: { reveal: boolean }) {
       {navItems.map((item) => <Link key={item} href={href[item]} aria-label={nameOf(item)} aria-current={current === item ? "page" : undefined}
         className={`${item === "settings" ? "hidden sm:mt-auto sm:flex" : "flex"} group/nav relative min-h-11 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-[7px] aria-[current=page]:bg-[#302634] sm:mx-2.5 sm:my-1 sm:flex-none sm:flex-row sm:justify-start sm:gap-4 sm:rounded-lg sm:pl-3 lg:aria-[current=page]:bg-transparent`}>
         {current === item && <span aria-hidden="true" data-reveal-motion={reveal ? "34:1417" : undefined} className="absolute -left-2.5 hidden h-6 w-[3px] rounded-r bg-ice lg:block" />}
+        {item === "profile" && <RequestsDot />}
         {item === "profile" ? <><Image file={icon.profile} className="sm:hidden" /><Image file={lib.user.avatarUrl} fallback={lib.user.displayName.slice(0, 1).toUpperCase() || "A"} className="hidden size-[30px] rounded-full object-cover sm:block sm:-ml-[5px]" /></> : <Image file={icon[item]} className="shrink-0" />}
         <span className="font-strong text-[10px] font-bold tracking-[.7px] text-muted group-aria-[current=page]/nav:text-ice sm:opacity-0 lg:text-[14px] lg:tracking-normal lg:transition-opacity lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">{nameOf(item)}</span>
       </Link>)}
