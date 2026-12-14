@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ProfilePage } from "@/components/Profile";
 import { Avatar, Btn, Cover, EntryCover, SectionTitle, StatStrip, Stars } from "@/components/ui";
 import { getEntries, getEntry } from "@/lib/selectors";
+import { musicDna } from "@/lib/insights";
 import { computeStats } from "@/lib/stats";
 import { useStore } from "@/lib/store";
 import { todayISO } from "@/lib/util";
@@ -15,6 +16,7 @@ export default function Profile() {
       {({ lib, owner, u }) => {
         const entries = getEntries(lib);
         const stats = computeStats(lib);
+        const dna = musicDna(lib);
         const year = Number(todayISO().slice(0, 4));
         const thisYear = entries.filter((e) => e.event.startDate.startsWith(String(year))).length;
         const top = lib.favourites.map((id) => getEntry(lib, id)).filter((e) => !!e);
@@ -62,9 +64,11 @@ export default function Profile() {
               <SectionTitle title="Music identity" href={`/${u}/stats`} link="Music DNA" />
               {entries.length ? (
                 <>
-                  <p className="identity-line">
-                    <strong>{stats.personality.name}</strong> · {stats.personality.tagline}
-                  </p>
+                  {dna.archetype && (
+                    <p className="identity-line">
+                      <strong>{dna.archetype.name}</strong> · {dna.archetype.tagline}
+                    </p>
+                  )}
                   <div className="city-totals">
                     {stats.genres.slice(0, 3).map((g) => (
                       <span key={g.genre}>

@@ -32,15 +32,6 @@ export interface CityStat {
   entries: Entry[];
 }
 
-export interface Personality {
-  key: string;
-  name: string;
-  tagline: string;
-  description: string;
-  colors: [string, string];
-  traits: { label: string; value: number }[];
-}
-
 export interface YearStat {
   year: number;
   events: number;
@@ -84,7 +75,6 @@ export interface Stats {
     hoursOfMusic: number;
     kmTravelled: number;
   };
-  personality: Personality;
 }
 
 const HOURS_BY_TYPE: Record<EventType, number> = { concert: 2, gig: 1.5, dj_set: 4, rave: 6, festival: 9 };
@@ -274,53 +264,8 @@ export function computeStats(lib: Library, scope: "all" | number = "all"): Stats
     firstTimers,
     favouriteEntry,
     est: { hoursOfMusic, kmTravelled },
-    personality: null as unknown as Personality,
   };
-  stats.personality = derivePersonality(stats);
   return stats;
-}
-
-/* ------------------------------------------------------------ personality */
-
-const ARCHETYPES: Omit<Personality, "traits">[] = [
-  { key: "nomad", name: "The Midnight Nomad", tagline: "Follows the bassline across borders.", description: "You go where the music goes, usually after midnight and often across a border. Planes, warehouses, sunrise sets. Home is wherever the kick drum is.", colors: ["#B9A6FF", "#2E5BFF"] },
-  { key: "pilgrim", name: "The Festival Pilgrim", tagline: "Wristbands are your passport stamps.", description: "Three days, eleven stages, one battery pack. You build your year around lineups and treat set clashes like a sport.", colors: ["#D4FF3A", "#FF7A2F"] },
-  { key: "romantic", name: "The Front Row Romantic", tagline: "Knows every word. Sings every word.", description: "You're here for the songs, the singalongs and the encore. If there's barrier, you're on it.", colors: ["#FF4FA3", "#FFD84D"] },
-  { key: "purist", name: "The Basement Purist", tagline: "No phones. Just the four-four.", description: "Dark rooms, long sets, strict door policies. You go for the journey, not the drop.", colors: ["#2E5BFF", "#0B0B0F"] },
-  { key: "devotee", name: "The Loyal Devotee", tagline: "Once is never enough.", description: "When you love an artist, you love them in every city, on every tour, in every era.", colors: ["#FF7A2F", "#FF4FA3"] },
-];
-
-function derivePersonality(s: Stats): Personality {
-  const n = Math.max(1, s.totalEvents);
-  const electronic = s.genres.filter((g) => ELECTRONIC.includes(g.genre)).reduce((a, g) => a + g.share, 0);
-  const late = s.lateNights / n;
-  const travel = Math.min(1, s.countries.length / 5);
-  const fest = s.festivals / n;
-  const clubby = (s.typeCounts.rave + s.typeCounts.dj_set) / n;
-  const techno = s.genres.filter((g) => g.genre === "Techno" || g.genre === "Melodic Techno").reduce((a, g) => a + g.share, 0);
-  const songy = s.genres.filter((g) => ["Pop", "Indie / Alt", "Hip-Hop & R&B", "Soul & Funk"].includes(g.genre)).reduce((a, g) => a + g.share, 0);
-  const concerty = (s.typeCounts.concert + s.typeCounts.gig) / n;
-  const loyalty = s.mostSeenArtist ? Math.min(1, (s.mostSeenArtist.count - 1) / Math.max(3, n / 6)) : 0;
-
-  const scores: Record<string, number> = {
-    nomad: late * 0.35 + travel * 0.35 + electronic * 0.3,
-    pilgrim: fest * 1.3 + Math.min(1, s.setsSeen / n / 3) * 0.3,
-    romantic: songy * 0.55 + concerty * 0.45,
-    purist: techno * 0.5 + clubby * 0.5,
-    devotee: loyalty * 0.8,
-  };
-  const winner = Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0];
-  const base = ARCHETYPES.find((a) => a.key === winner)!;
-  return {
-    ...base,
-    traits: [
-      { label: "After dark", value: late },
-      { label: "Passport", value: travel },
-      { label: "Electronic", value: electronic },
-      { label: "Festival", value: fest },
-      { label: "Singalong", value: songy },
-    ],
-  };
 }
 
 export function fmtRating(r: number | null | undefined) {

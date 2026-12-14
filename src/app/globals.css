@@ -26,6 +26,15 @@
   to { opacity: 1; }
 }
 
+/* Stats: cards rise in, charts grow, archetype motifs drift. Reduced motion stops all of it (base layer). */
+@keyframes stats-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes stats-grow { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
+@keyframes stats-drift { to { stroke-dashoffset: -64; } }
+@keyframes stats-breathe { 50% { transform: scale(1.045); } }
+@keyframes stats-spin { to { transform: rotate(360deg); } }
+@keyframes stats-bar { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes stats-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
