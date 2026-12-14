@@ -1,0 +1,235 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { LIBRARY_VERSION } from "../seed";
+import type { Attendance, Library, ShowList } from "../types";
+import type { LibraryProvider } from "./types";
+
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+export const supabaseConfigured = Boolean(URL && KEY);
+
+let client: SupabaseClient | null = null;
+export function getSupabase(): SupabaseClient | null {
+  if (!supabaseConfigured) return null;
+  if (!client) client = createClient(URL!, KEY!);
+  return client;
+}
+
+type Row = Record<string, unknown>;
+
+function must<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+/**
+ * Supabase persistence. Loads the signed-in user's rows into a `Library` and
+ * saves by upserting every row and deleting rows the user removed.
+ */
+export class SupabaseLibraryProvider implements LibraryProvider {
+  readonly kind = "supabase" as const;
+  private known = { attendances: new Set<string>(), photos: new Set<string>(), bucket: new Set<string>(), friends: new Set<string>(), reviews: new Set<string>(), lists: new Set<string>() };
+  private running: Promise<void> | null = null;
+  /** data: URL → Storage URL, so images from local mode are uploaded once. */
+  private uploaded = new Map<string, string>();
+  private pending: Library | null = null;
+
+  constructor(
+    private sb: SupabaseClient,
+    private userId: string,
+  ) {}
+
+  async load(): Promise<Library | null> {
+    const profile = must(await this.sb.from("profiles").select("*").eq("id", this.userId).maybeSingle()) as Row | null;
+    if (!profile) return null;
+    return this.loadFor(profile, true);
+  }
+
+  async loadPublic(username: string): Promise<Library | null> {
+    const profile = must(await this.sb.from("profiles").select("*").eq("username", username).maybeSingle()) as Row | null;
+    if (!profile) return null;
+    return this.loadFor(profile, false);
+  }
+
+  private async loadFor(profile: Row, track: boolean): Promise<Library> {
+    const uid = profile.id as string;
+    const atts = must(await this.sb.from("attendances").select("*").eq("user_id", uid)) as Row[];
+    const attIds = atts.map((a) => a.id as string);
+    const eventIds = [...new Set(atts.map((a) => a.event_id as string))];
+    const byIds = (table: string, col: string, ids: string[]) => (ids.length ? this.sb.from(table).select("*").in(col, ids).then(must) : Promise.resolve([]));
+    const [ap, af, reviews, photos, friends, bucket, events, perfs, lists] = (await Promise.all([
+      byIds("attendance_performances", "attendance_id", attIds),
+      byIds("attendance_friends", "attendance_id", attIds),
+      byIds("reviews", "attendance_id", attIds),
+      byIds("photos", "attendance_id", attIds),
+      this.sb.from("friends").select("*").eq("user_id", uid).then(must),
+      this.sb.from("bucket_list").select("*").eq("user_id", uid).then(must),
+      byIds("events", "id", eventIds),
+      byIds("performances", "event_id", eventIds),
+      this.sb.from("lists").select("*").eq("user_id", uid).order("updated_at", { ascending: false }).then(must),
+    ])) as Row[][];
+    const venueIds = [...new Set(events.map((e) => e.venue_id as string))];
+    const artistIds = [...new Set([...perfs.map((p) => p.artist_id as string), ...bucket.map((b) => b.artist_id as string)])];
+    const [venues, artists] = (await Promise.all([byIds("venues", "id", venueIds), byIds("artists", "id", artistIds)])) as Row[][];
+
+    if (track) {
+      this.known.attendances = new Set(attIds);
+      this.known.photos = new Set(photos.map((p) => p.id as string));
+      this.known.bucket = new Set(bucket.map((b) => b.id as string));
+      this.known.friends = new Set(friends.map((f) => f.id as string));
+      this.known.reviews = new Set(reviews.map((r) => r.id as string));
+      this.known.lists = new Set(lists.map((l) => l.id as string));
+    }
+
+    return {
+      version: LIBRARY_VERSION,
+      user: {
+        id: uid,
+        username: profile.username as string,
+        displayName: profile.display_name as string,
+        bio: profile.bio as string,
+        avatarUrl: (profile.avatar_url as string) ?? undefined,
+        homeCity: profile.home_city as string,
+        pronouns: (profile.pronouns as string) ?? undefined,
+        joinedAt: (profile.created_at as string).slice(0, 10),
+        isPublic: profile.is_public as boolean,
+        onboarded: profile.onboarded as boolean,
+      },
+      artists: artists.map((a) => ({ id: a.id as string, name: a.name as string, genre: a.genre as never, subgenres: a.subgenres as string[], origin: a.origin as string, imageUrl: (a.image_url as string) ?? undefined, hue: a.hue as number, externalIds: a.external_ids as never })),
+      venues: venues.map((v) => ({ id: v.id as string, name: v.name as string, city: v.city as string, country: v.country as string, countryCode: v.country_code as string, lat: v.lat as number, lng: v.lng as number, capacity: (v.capacity as number) ?? undefined })),
+      events: events.map((e) => ({ id: e.id as string, name: e.name as string, type: e.type as never, venueId: e.venue_id as string, startDate: e.start_date as string, endDate: (e.end_date as string) ?? undefined, tour: (e.tour as string) ?? undefined, imageUrl: (e.image_url as string) ?? undefined, hue: e.hue as number, source: e.source as never })),
+      performances: perfs.map((p) => ({ id: p.id as string, eventId: p.event_id as string, artistId: p.artist_id as string, day: (p.day as number) ?? undefined, stage: (p.stage as string) ?? undefined, startTime: (p.start_time as string) ?? undefined, isHeadliner: p.is_headliner as boolean })),
+      attendances: atts.map(
+        (a): Attendance => ({
+          id: a.id as string,
+          userId: uid,
+          eventId: a.event_id as string,
+          status: a.status as Attendance["status"],
+          ticket: (a.ticket as Attendance["ticket"]) ?? undefined,
+          createdAt: a.created_at as string,
+          performanceIds: ap.filter((x) => x.attendance_id === a.id).map((x) => x.performance_id as string),
+          friendIds: af.filter((x) => x.attendance_id === a.id).map((x) => x.friend_id as string),
+          liked: (a.liked as boolean) || undefined,
+          tags: (a.tags as string[])?.length ? (a.tags as string[]) : undefined,
+          sets: a.set_notes && Object.keys(a.set_notes as object).length ? (a.set_notes as Attendance["sets"]) : undefined,
+          coverPhotoId: (a.cover_photo_id as string) ?? undefined,
+        }),
+      ),
+      reviews: reviews.map((r) => ({ id: r.id as string, attendanceId: r.attendance_id as string, rating: r.rating == null ? undefined : Number(r.rating), body: (r.body as string) ?? undefined, favouriteMoment: (r.favourite_moment as string) ?? undefined, favouriteSong: (r.favourite_song as string) ?? undefined, createdAt: r.created_at as string })),
+      photos: photos.map((p) => ({ id: p.id as string, attendanceId: p.attendance_id as string, url: (p.url as string) ?? undefined, artSeed: (p.art_seed as number) ?? undefined, caption: (p.caption as string) ?? undefined })),
+      friends: friends.map((f) => ({ id: f.id as string, name: f.name as string, handle: (f.handle as string) ?? undefined, hue: f.hue as number })),
+      bucketList: bucket.map((b) => ({ id: b.id as string, artistId: b.artist_id as string, note: (b.note as string) ?? undefined, priority: b.priority as 1 | 2 | 3, addedAt: b.added_at as string })),
+      favourites: (profile.favourites as string[]) ?? [],
+      lists: lists.map((l) => ({ id: l.id as string, slug: l.slug as string, title: l.title as string, description: (l.description as string) ?? undefined, ranked: l.ranked as boolean, isPublic: l.is_public as boolean, items: (l.items as ShowList["items"]) ?? [], createdAt: l.created_at as string, updatedAt: l.updated_at as string })),
+    };
+  }
+
+  /** Saves one at a time. If saves pile up, only the latest library is written next. */
+  async save(lib: Library): Promise<void> {
+    this.pending = lib;
+    if (this.running) return this.running;
+    this.running = (async () => {
+      try {
+        while (this.pending) {
+          const next = this.pending;
+          this.pending = null;
+          await this.write(next);
+        }
+      } finally {
+        this.running = null;
+      }
+    })();
+    return this.running;
+  }
+
+  private async hosted(url: string | undefined, path: string): Promise<string | null> {
+    if (!url) return null;
+    if (!url.startsWith("data:")) return url;
+    const hit = this.uploaded.get(url);
+    if (hit) return hit;
+    const out = await this.storePhoto(url, path);
+    this.uploaded.set(url, out);
+    return out;
+  }
+
+  private async write(lib: Library): Promise<void> {
+    const sb = this.sb;
+    const avatar = await this.hosted(lib.user.avatarUrl, "avatar");
+    const photoUrls = new Map<string, string | null>();
+    for (const p of lib.photos) photoUrls.set(p.id, await this.hosted(p.url, p.id));
+    const uid = this.userId;
+    const up = async (table: string, rows: Row[], onConflict?: string) => {
+      if (!rows.length) return;
+      must(await sb.from(table).upsert(rows, onConflict ? { onConflict } : undefined));
+    };
+    // Shared catalogue rows: add if missing, never overwrite someone else's
+    const add = async (table: string, rows: Row[]) => {
+      if (!rows.length) return;
+      must(await sb.from(table).upsert(rows, { ignoreDuplicates: true }));
+    };
+    const del = async (table: string, ids: string[]) => {
+      if (ids.length) must(await sb.from(table).delete().in("id", ids));
+    };
+
+    await up("profiles", [{ id: uid, username: lib.user.username, display_name: lib.user.displayName, bio: lib.user.bio, avatar_url: avatar, home_city: lib.user.homeCity, pronouns: lib.user.pronouns ?? null, favourites: lib.favourites, is_public: lib.user.isPublic !== false, onboarded: !!lib.user.onboarded }]);
+    await add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {} })));
+    await add("venues", lib.venues.map((v) => ({ id: v.id, name: v.name, city: v.city, country: v.country, country_code: v.countryCode, lat: v.lat, lng: v.lng, capacity: v.capacity ?? null })));
+    await add("events", lib.events.map((e) => ({ id: e.id, name: e.name, type: e.type, venue_id: e.venueId, start_date: e.startDate, end_date: e.endDate ?? null, tour: e.tour ?? null, image_url: e.imageUrl ?? null, hue: e.hue, source: e.source })));
+    await add("performances", lib.performances.map((p) => ({ id: p.id, event_id: p.eventId, artist_id: p.artistId, day: p.day ?? null, stage: p.stage ?? null, start_time: p.startTime ?? null, is_headliner: !!p.isHeadliner })));
+    await up("friends", lib.friends.map((f) => ({ id: f.id, user_id: uid, name: f.name, handle: f.handle ?? null, hue: f.hue })));
+    await up("attendances", lib.attendances.map((a) => ({ id: a.id, user_id: uid, event_id: a.eventId, status: a.status, ticket: a.ticket ?? null, created_at: a.createdAt, liked: !!a.liked, tags: a.tags ?? [], set_notes: a.sets ?? {}, cover_photo_id: a.coverPhotoId ?? null })));
+
+    // Replace the join rows for each attendance
+    const attIds = lib.attendances.map((a) => a.id);
+    if (attIds.length) {
+      must(await sb.from("attendance_performances").delete().in("attendance_id", attIds));
+      must(await sb.from("attendance_friends").delete().in("attendance_id", attIds));
+    }
+    await up("attendance_performances", lib.attendances.flatMap((a) => a.performanceIds.map((pid) => ({ attendance_id: a.id, performance_id: pid }))));
+    await up("attendance_friends", lib.attendances.flatMap((a) => a.friendIds.map((fid) => ({ attendance_id: a.id, friend_id: fid }))));
+    await up("reviews", lib.reviews.map((r) => ({ id: r.id, attendance_id: r.attendanceId, rating: r.rating ?? null, body: r.body ?? null, favourite_moment: r.favouriteMoment ?? null, favourite_song: r.favouriteSong ?? null, created_at: r.createdAt })));
+    await up("photos", lib.photos.map((p) => ({ id: p.id, attendance_id: p.attendanceId, url: photoUrls.get(p.id) ?? null, art_seed: p.artSeed ?? null, caption: p.caption ?? null })));
+    await up("lists", lib.lists.map((l) => ({ id: l.id, user_id: uid, slug: l.slug, title: l.title, description: l.description ?? null, ranked: l.ranked, is_public: l.isPublic, items: l.items, created_at: l.createdAt, updated_at: l.updatedAt })));
+    await up("bucket_list", lib.bucketList.map((b) => ({ id: b.id, user_id: uid, artist_id: b.artistId, note: b.note ?? null, priority: b.priority, added_at: b.addedAt.slice(0, 10) })));
+
+    // Delete rows that were removed locally
+    const gone = (known: Set<string>, now: string[]) => [...known].filter((id) => !now.includes(id));
+    await del("photos", gone(this.known.photos, lib.photos.map((p) => p.id)));
+    await del("reviews", gone(this.known.reviews, lib.reviews.map((r) => r.id)));
+    await del("attendances", gone(this.known.attendances, attIds));
+    await del("bucket_list", gone(this.known.bucket, lib.bucketList.map((b) => b.id)));
+    await del("friends", gone(this.known.friends, lib.friends.map((f) => f.id)));
+    await del("lists", gone(this.known.lists, lib.lists.map((l) => l.id)));
+    this.known = {
+      attendances: new Set(attIds),
+      photos: new Set(lib.photos.map((p) => p.id)),
+      bucket: new Set(lib.bucketList.map((b) => b.id)),
+      friends: new Set(lib.friends.map((f) => f.id)),
+      reviews: new Set(lib.reviews.map((r) => r.id)),
+      lists: new Set(lib.lists.map((l) => l.id)),
+    };
+  }
+
+  async storePhoto(dataUrl: string, path: string): Promise<string> {
+    if (!dataUrl.startsWith("data:")) return dataUrl;
+    const blob = await (await fetch(dataUrl)).blob();
+    const key = `${this.userId}/${path}.jpg`;
+    must(await this.sb.storage.from("photos").upload(key, blob, { upsert: true, contentType: blob.type }));
+    return this.sb.storage.from("photos").getPublicUrl(key).data.publicUrl;
+  }
+}
+
+/** Reads a public profile without signing in. */
+export async function loadPublicProfile(username: string): Promise<Library | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  return new SupabaseLibraryProvider(sb, "anonymous").loadPublic(username);
+}
+
+/** Whether a username is free (private profiles included). Null when Supabase isn't set up or the check failed. */
+export async function usernameAvailable(name: string): Promise<boolean | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("username_available", { name });
+  return error ? null : Boolean(data);
+}

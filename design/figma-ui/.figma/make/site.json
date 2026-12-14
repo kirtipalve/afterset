@@ -1,0 +1,10 @@
+{
+  "description": "A personal live music diary for logging and browsing concerts, festivals, DJ sets, and raves, with ratings, notes, lists, and listening stats.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
