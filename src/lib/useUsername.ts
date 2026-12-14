@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usernameAvailable } from "./providers/supabase";
 
-const RESERVED = new Set(["add", "search", "settings", "sign-in", "welcome", "show", "artist", "venue", "api", "about", "admin", "help"]);
+const RESERVED = new Set(["add", "search", "settings", "sign-in", "welcome", "show", "artist", "venue", "api", "about", "admin", "help", "privacy", "terms"]);
 
 /** Validates a username and, with Supabase, checks nobody else has it. */
 export function useUsername(value: string, current: string) {
