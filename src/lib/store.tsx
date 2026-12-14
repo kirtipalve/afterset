@@ -44,6 +44,7 @@ export interface Toast {
   tone?: "ok" | "error";
 }
 
+/** Set while someone is using the sample diary instead of an account (or in local-only mode). */
 const SESSION_KEY = "afterset:session";
 
 interface StoreValue {
@@ -57,7 +58,12 @@ interface StoreValue {
   toast: (message: string, tone?: Toast["tone"], detail?: string) => void;
   dismissToast: (id: string) => void;
   signedIn: boolean;
+  /** Google sign-in (or, with no Supabase, a local session). */
   signIn: () => Promise<void>;
+  /** Open the sample diary, saved only in this browser. */
+  tryDemo: () => void;
+  /** Signed in to the sample diary rather than an account. */
+  demo: boolean;
   logExperience: (input: LogInput) => Promise<string>;
   updateReview: (attendanceId: string, patch: Partial<Omit<Review, "id" | "attendanceId">>) => void;
   updateAttendance: (attendanceId: string, patch: Partial<Pick<Attendance, "friendIds" | "performanceIds" | "status" | "ticket" | "liked" | "tags" | "sets" | "coverPhotoId">>) => void;
@@ -110,8 +116,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (async () => {
       const local = await providerRef.current.load();
       if (!cancelled && local) setLib(local);
-      if (!cancelled && !supabaseConfigured) setSignedIn(window.localStorage.getItem(SESSION_KEY) === "1");
-      const sb = getSupabase();
+      // A demo session never touches Supabase, even where accounts are available
+      const demoSession = window.localStorage.getItem(SESSION_KEY) === "1";
+      if (!cancelled && (!supabaseConfigured || demoSession)) setSignedIn(demoSession);
+      const sb = demoSession ? null : getSupabase();
       if (sb) {
         const { data } = await sb.auth.getSession();
         const user = data.session?.user;
@@ -341,9 +349,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toast,
       dismissToast: (id) => setToasts((t) => t.filter((x) => x.id !== id)),
       signedIn,
+      demo: signedIn && mode !== "cloud",
+      tryDemo: () => {
+        window.localStorage.setItem(SESSION_KEY, "1");
+        setSignedIn(true);
+      },
       signIn: async () => {
         const sb = getSupabase();
         if (sb) {
+          // Leaving the demo: its sample diary must not be offered to the new account
+          if (window.localStorage.getItem(SESSION_KEY) === "1") {
+            dirty.current = false;
+            window.localStorage.removeItem(SESSION_KEY);
+            LocalLibraryProvider.clear();
+          }
           await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/` } });
           return;
         }
@@ -467,9 +486,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toast("Diary imported");
       },
       signOut: async () => {
+        const wasDemo = window.localStorage.getItem(SESSION_KEY) === "1";
         window.localStorage.removeItem(SESSION_KEY);
         setSignedIn(false);
-        await getSupabase()?.auth.signOut();
+        if (wasDemo && supabaseConfigured) {
+          // Where accounts exist, leaving the demo resets it, so it never mixes with a real diary
+          dirty.current = false;
+          LocalLibraryProvider.clear();
+          setLib(buildSeedLibrary());
+          return;
+        }
+        if (!wasDemo) await getSupabase()?.auth.signOut();
       },
     }),
     [lib, ready, mode, sessionEmail, saveError, toasts, toast, logExperience, mutate, signedIn],

@@ -7,7 +7,7 @@ import { Loading } from "@/components/Shell";
 import { useStore } from "@/lib/store";
 
 function SignIn() {
-  const { ready, signedIn, signIn, lib } = useStore();
+  const { ready, signedIn, signIn, tryDemo, lib } = useStore();
   const router = useRouter();
   const next = useSearchParams().get("next");
   const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -17,7 +17,7 @@ function SignIn() {
   }, [ready, signedIn, router, dest, lib.user.onboarded]);
 
   if (!ready || signedIn) return <Loading />;
-  return <SignInView signIn={signIn} />;
+  return <SignInView signIn={signIn} tryDemo={tryDemo} />;
 }
 
 export default function Page() {

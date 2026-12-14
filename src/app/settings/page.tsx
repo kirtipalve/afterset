@@ -19,7 +19,7 @@ const GROUPS = {
 } as const;
 type Group = keyof typeof GROUPS;
 type Panel = (typeof GROUPS)[Group][number];
-const PANEL_TITLE: Record<Panel, string> = { Profile: "Profile details", Account: "Sign-in", "Delete account": "Delete account", Privacy: "Public profile", Export: "Your data", Import: "Import and sample diary" };
+const PANEL_TITLE: Record<Panel, string> = { Profile: "Profile details", Account: "Sign-in and demo", "Delete account": "Delete account", Privacy: "Public profile", Export: "Your data", Import: "Import and sample diary" };
 /** Accepts the new group names and the old ?tab= panel names, so existing links keep working. */
 function groupFor(param: string | null): Group {
   const p = (param ?? "").toLowerCase();
@@ -153,19 +153,26 @@ function Settings() {
               <h3>{PANEL_TITLE["Account"]}</h3>
             <div className="form-stack">
               <div className="connected">
-                <span>G</span>
+                <span>{store.demo ? "D" : "G"}</span>
                 <div>
-                  <strong>Google</strong>
-                  <p>{store.mode === "cloud" ? `Signed in as ${store.sessionEmail ?? "your Google account"}` : "Local mode. Supabase isn’t connected, so your diary is saved in this browser only."}</p>
+                  <strong>{store.demo ? "Demo" : "Google"}</strong>
+                  <p>
+                    {store.mode === "cloud"
+                      ? `Signed in as ${store.sessionEmail ?? "your Google account"}`
+                      : store.cloudAvailable
+                        ? "You’re exploring the sample diary. It’s saved in this browser only and isn’t linked to an account."
+                        : "Sign-in isn’t connected on this site, so this sample diary is saved in this browser only."}
+                  </p>
                 </div>
               </div>
+              {store.demo && store.cloudAvailable && <Btn onClick={() => store.signIn()}>Sign in with Google</Btn>}
               <Btn
                 onClick={async () => {
                   await store.signOut();
                   router.replace("/");
                 }}
               >
-                Sign out
+                {store.demo ? "Leave demo" : "Sign out"}
               </Btn>
             </div>
             </div>

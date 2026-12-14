@@ -7,9 +7,9 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /**
- * Demo switch, set per deployment: NEXT_PUBLIC_DEMO_MODE=1 keeps the app off Supabase even
- * when keys are set, so Landing → Sign in opens the sample diary, saved only in the browser.
- * Unset (or 0), the app uses Supabase and Google sign-in when the keys are present.
+ * Demo-only switch, set per deployment. Normally the sign-in page offers both Google and
+ * "Try the demo" (a sample diary kept in the browser). NEXT_PUBLIC_DEMO_MODE=1 makes the
+ * site demo-only: Supabase is never used, even when keys are set.
  * NEXT_PUBLIC_ values are fixed at build time: redeploy after changing it.
  */
 export const DEMO_MODE = ["1", "true"].includes((process.env.NEXT_PUBLIC_DEMO_MODE ?? "").trim().toLowerCase());

@@ -1,6 +1,6 @@
 # Afterset
 
-> **Demo or live.** One codebase, two deployments. Set `NEXT_PUBLIC_DEMO_MODE=1` for the **demo**: sign-in and Supabase stay off, and "Continue with Google" opens a sample diary kept in the browser. Leave it unset for the **live** app, with real Google sign-in and the Supabase database (needs the Supabase keys). Locally: `NEXT_PUBLIC_DEMO_MODE=1 npm run dev` for the demo, `npm run dev` for live.
+> **Demo or live.** The sign-in page offers **Continue with Google** (a real account in Supabase) and **Try the demo** (a sample diary kept in the browser, never sent to Supabase). Settings → Account shows when you're in the demo, with **Sign in with Google** and **Leave demo**; leaving resets the sample diary. Without Supabase keys, or with `NEXT_PUBLIC_DEMO_MODE=1`, the site is demo-only and shows just **Try the demo**.
 
 
 **The music ends. The memories don't.**

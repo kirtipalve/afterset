@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { supabaseConfigured } from "@/lib/providers/supabase";
 import { PublicFrame } from "./Frame";
-import { light } from "./kit";
+import { dark, light } from "./kit";
 
 /** Google's standard "G" mark, as its sign-in branding asks (the export had a plain letter G here). */
 function GoogleLogo() {
@@ -19,7 +19,7 @@ function GoogleLogo() {
 }
 
 /** The Figma sign-in card. `signIn` is the app's existing Google flow. */
-export default function SignInView({ signIn }: { signIn: () => Promise<void> }) {
+export default function SignInView({ signIn, tryDemo }: { signIn: () => Promise<void>; tryDemo: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const start = async () => {
@@ -37,8 +37,16 @@ export default function SignInView({ signIn }: { signIn: () => Promise<void> }) 
       <main tabIndex={-1} data-node-id="2:17" className="relative mx-auto min-h-[calc(100dvh-80px)] animate-[afterset-enter_180ms_ease-out] px-5 outline-none">
         <section className="mx-auto mt-[clamp(70px,21.8vh,198px)] flex min-h-[278px] w-full max-w-[484px] flex-col items-center rounded-[18px] bg-panel px-6 pt-[61px] pb-8 text-center">
           <h1 className="font-heavy text-[clamp(28px,5vw,37px)] font-extrabold tracking-[-.06em]">Welcome to Afterset.</h1>
-          <button type="button" className={`${light} mt-8 font-strong`} onClick={start} disabled={pending} aria-describedby={supabaseConfigured ? undefined : "afterset-local-note"}>{pending ? "Connecting…" : <><GoogleLogo />Continue with Google</>}</button>
-          {!supabaseConfigured && <p id="afterset-local-note" className="mt-3 max-w-[340px] text-[12px] text-muted">Local mode: Supabase isn’t connected, so this signs you in on this browser only.</p>}
+          {supabaseConfigured ? <>
+            <button type="button" className={`${light} mt-8 font-strong`} onClick={start} disabled={pending}>{pending ? "Connecting…" : <><GoogleLogo />Continue with Google</>}</button>
+            {/* The demo: a sample diary in this browser, no account */}
+            <div className="mt-6 flex w-full max-w-[300px] items-center gap-3 text-[11px] text-muted" aria-hidden="true"><span className="h-px flex-1 bg-[#f0f5f41f]" />or<span className="h-px flex-1 bg-[#f0f5f41f]" /></div>
+            <button type="button" className={`${dark} mt-4`} onClick={tryDemo} disabled={pending} aria-describedby="afterset-demo-note">Try the demo</button>
+            <p id="afterset-demo-note" className="mt-2 max-w-[320px] text-[12px] text-muted">Explore a sample diary. Nothing is saved to an account.</p>
+          </> : <>
+            <button type="button" className={`${light} mt-8 font-strong`} onClick={tryDemo} aria-describedby="afterset-demo-note">Try the demo</button>
+            <p id="afterset-demo-note" className="mt-3 max-w-[340px] text-[12px] text-muted">Sign-in isn’t connected on this site, so this opens a sample diary saved in this browser.</p>
+          </>}
           {error && <p role="alert" className="mt-2 text-sm text-[#f6dde9]">{error}</p>}
         </section>
         <Link href="/" className="fixed bottom-[5vh] left-[clamp(20px,4.1vw,59px)] inline-flex min-h-11 cursor-pointer items-center font-strong text-[13px] font-bold hover:underline max-sm:static max-sm:mt-5">← &nbsp;Back</Link>
