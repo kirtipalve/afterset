@@ -2,14 +2,15 @@
   "name": "afterset",
   "version": "0.1.0",
   "private": true,
-  "description": "Afterset — the music ends, the memories don't. A diary and identity for your live music life.",
+  "description": "Afterset \u2014 the music ends, the memories don't. A diary and identity for your live music life.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "verify:seed": "tsx scripts/verify-seed.ts"
+    "verify:seed": "tsx scripts/verify-seed.ts",
+    "test:db": "node scripts/db-test/social.test.mjs && node scripts/db-test/social.test.mjs fresh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
@@ -25,6 +26,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@tailwindcss/postcss": "4.1.18",
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.3",
