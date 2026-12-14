@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import './afterset-motion.css';
+
+@font-face {
+  font-family: 'Manrope:Regular';
+  src: url('https://static.figma.com/font/Manrope_wght__1') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope:Bold';
+  src: url('https://static.figma.com/font/Manrope_wght__1') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope:ExtraBold';
+  src: url('https://static.figma.com/font/Manrope_wght__1') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Math:Regular';
+  src: url('https://static.figma.com/font/NotoSansMath-Regular_1') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Symbols2:Regular';
+  src: url('https://static.figma.com/font/NotoSansSymbols2-Regular_5') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Symbols:Bold';
+  src: url('https://static.figma.com/font/NotoSansSymbols-VF_2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans:Bold';
+  src: url('https://static.figma.com/font/NotoSans-VF_3') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --color-night: #101924;
+  --color-panel: #182432;
+  --color-ink: #f0f5f4;
+  --color-muted: #b7c8d2;
+  --color-ice: #b8eeef;
+  --font-regular: 'Manrope:Regular', sans-serif;
+  --font-strong: 'Manrope:Bold', sans-serif;
+  --font-heavy: 'Manrope:ExtraBold', sans-serif;
+  --font-symbols: 'Noto Sans Math:Regular', 'Noto Sans Symbols2:Regular', 'Manrope:Bold', 'Noto Sans Symbols:Bold', 'Noto Sans:Bold', sans-serif;
+}
+
+@keyframes afterset-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

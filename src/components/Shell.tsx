@@ -7,85 +7,39 @@ import { loadPublicProfile, supabaseConfigured } from "@/lib/providers/supabase"
 import { useStore } from "@/lib/store";
 import type { Library } from "@/lib/types";
 import { cn } from "@/lib/util";
-import { Avatar, Btn, Icon, Logo, type IconName } from "./ui";
+import { AppFrame } from "./figma/Frame";
+import { Btn, Icon, Logo } from "./ui";
 
-/**
- * Signed in: a 64px icon rail on desktop that widens over the page on hover or keyboard
- * focus (no layout shift), and a bottom bar on phones. Signed out: a slim bar with Sign in.
- */
+/** Signed-out bar on public pages (search, shared profiles): the logo and Sign in. */
 export function Nav() {
-  const { lib, signedIn, ready } = useStore();
   const path = usePathname();
-  const u = lib.user.username;
-  const links: { label: string; href: string; icon: IconName }[] = [
-    { label: "Home", href: "/", icon: "home" },
-    { label: "Search", href: "/search", icon: "search" },
-    { label: "Diary", href: `/${u}/diary`, icon: "book" },
-    { label: "Stats", href: `/${u}/stats`, icon: "chart" },
-  ];
-  // Diary is the archive: lists, reviews, want-to-see and entries all live under it.
-  const active = (href: string) =>
-    href === "/"
-      ? path === "/"
-      : path === href || path.startsWith(href + "/") || (href.endsWith("/diary") && ["lists", "list", "reviews", "want-to-see", "entry"].some((x) => path.startsWith(`/${u}/${x}`)));
-  const profileActive = path === `/${u}`;
-
-  if (ready && !signedIn)
-    return (
-      <header className="ps-nav">
-        <div className="ps-nav-inner">
-          <Logo />
-          <div className="nav-right">
-            <Link href="/search" className="nav-icon" aria-label="Search">
-              <Icon name="search" />
-            </Link>
-            <Btn primary href={`/sign-in?next=${encodeURIComponent(path)}`}>
-              Sign in
-            </Btn>
-          </div>
-        </div>
-      </header>
-    );
-
-  const item = (l: { label: string; href: string; icon: IconName }, on: boolean, size = 21) => (
-    <Link key={l.label} href={l.href} aria-label={l.label} aria-current={on ? "page" : undefined} className={cn(on && "active")}>
-      <Icon name={l.icon} size={size} />
-      <span>{l.label}</span>
-    </Link>
-  );
   return (
-    <>
-      <aside className="after-rail" aria-label="Main navigation">
-        <Link href="/" className="after-rail-brand" aria-label="Afterset home">
-          a<span>.</span>
-        </Link>
-        <nav>
-          {links.map((l) => item(l, active(l.href)))}
-          {item({ label: "Log a show", href: "/add", icon: "plus" }, path === "/add")}
-        </nav>
-        <nav className="after-rail-bottom" aria-label="Account">
-          {item({ label: "Settings", href: "/settings", icon: "settings" }, path.startsWith("/settings"))}
-          <Link href={`/${u}`} aria-label="Profile" aria-current={profileActive ? "page" : undefined} className={cn(profileActive && "active")}>
-            <Avatar name={lib.user.displayName} url={lib.user.avatarUrl} />
-            <span>Profile</span>
+    <header className="ps-nav">
+      <div className="ps-nav-inner">
+        <Logo />
+        <div className="nav-right">
+          <Link href="/search" className="nav-icon" aria-label="Search">
+            <Icon name="search" />
           </Link>
-        </nav>
-      </aside>
-      <nav className="after-mobile-nav" aria-label="Main navigation">
-        {links.map((l) => item(l, active(l.href), 22))}
-        {item({ label: "Log a show", href: "/add", icon: "plus" }, path === "/add", 22)}
-        {item({ label: "Profile", href: `/${u}`, icon: "user" }, profileActive, 22)}
-      </nav>
-    </>
+          <Btn primary href={`/sign-in?next=${encodeURIComponent(path)}`}>
+            Sign in
+          </Btn>
+        </div>
+      </div>
+    </header>
   );
 }
 
-export function Screen({ children, className, ambient }: { children: ReactNode; className?: string; ambient?: boolean }) {
+/**
+ * Page frame for screens that are not in the Figma export yet. Signed in, they sit inside the
+ * Figma navigation (design/figma-export); their content keeps its existing layout.
+ */
+export function Screen({ children, className }: { children: ReactNode; className?: string }) {
   const { signedIn, ready } = useStore();
+  if (ready && signedIn) return <AppFrame legacyClassName={cn("ps-shell", className)}>{children}</AppFrame>;
   return (
-    <div className={cn("product-screen", ready && signedIn && "after-signed-in")}>
-      {ambient && <Ambient />}
-      <Nav />
+    <div className="product-screen">
+      {ready && <Nav />}
       <main className={cn("ps-shell", className)}>{children}</main>
     </div>
   );

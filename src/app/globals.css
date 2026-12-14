@@ -1,25 +1,69 @@
-/* Design system from the Figma export (design/figma-ui/src/index.css).
-   Edit tokens and components here; app-specific additions are at the bottom. */
-@tailwind base;
+/* Afterset styles.
+   1. The approved Figma export (design/figma-export): Tailwind v4 utilities, generated only from
+      src/components/figma, plus its theme, base rules and motion keyframes.
+   2. "legacy": the earlier hand-written CSS, still used by screens the export does not include.
+      It sits in a lower cascade layer, so it can never override the Figma utilities. */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss" source(none);
+@source "../components/figma";
+@import "../components/figma/afterset-motion.css";
 
+@theme {
+  --color-night: #101924;
+  --color-panel: #182432;
+  --color-ink: #f0f5f4;
+  --color-muted: #b7c8d2;
+  --color-ice: #b8eeef;
+  /* The export loads Manrope from Figma's font CDN; the app self-hosts the same font with next/font. */
+  --font-regular: var(--font-manrope), sans-serif;
+  --font-strong: var(--font-manrope), sans-serif;
+  --font-heavy: var(--font-manrope), sans-serif;
+  --font-symbols: var(--font-manrope), "Noto Sans Symbols 2", "Noto Sans Math", "Segoe UI Symbol", sans-serif;
+}
+
+@keyframes afterset-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer legacy {
 :root {
   /* Afterset v2 tokens (design/afterset-v2/DESIGN.md) */
-  --page: #101012;
-  --surface: #19191d;
-  --hover: #222126;
-  --divider: #2e2a30;
-  --text: #f2efe9;
-  --secondary: #b7adb5;
+  --page: #101924; /* Figma night */
+  --surface: #182432; /* Figma panel */
+  --hover: #342a38; /* Figma hover */
+  --divider: #49404d; /* Figma dark button border */
+  --text: #f0f5f4; /* Figma ink */
+  --secondary: #b7c8d2; /* Figma muted */
   --hint: #7e757c;
   --plum: #38233f;
   --rust: #a05c38;
   --champagne: #dcc69d;
   --cream: #eee7dc;
-  --accent: var(--champagne);
+  --accent: #b8eeef; /* Figma ice */
   --heart: #d9707f;
   --success: #8fbf94;
   --max: 1200px;
-  --sans: var(--font-geist-sans), system-ui, sans-serif;
+  --sans: var(--font-manrope), system-ui, sans-serif;
   --mono: var(--font-geist-mono), ui-monospace, monospace;
   --serif: var(--font-serif), Georgia, serif;
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -872,3 +916,7 @@ a:hover > .ps-cover, a:focus-visible > .ps-cover { transform: scale(1.02); }
 .home .poster-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(prefers-reduced-motion:reduce) { .ambient::before,.rise > * { animation:none!important; } }
+
+/* toasts sit above the phone navigation */
+@media (max-width: 639px) { body:has(.figma-nav) .toast-stack { bottom: 84px; } }
+} /* end @layer legacy */
