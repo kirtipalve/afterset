@@ -1,6 +1,6 @@
 # Afterset
 
-> **Branches.** `redesign/afterset-v2` is the **demo**: sign-in and Supabase are switched off (`DEMO_MODE` in `src/lib/providers/supabase.ts`), and "Continue with Google" opens a sample diary kept in the browser. `redesign/afterset-v2-live` is the same app with real Google sign-in and the Supabase database.
+> **Demo or live.** One codebase, two deployments. Set `NEXT_PUBLIC_DEMO_MODE=1` for the **demo**: sign-in and Supabase stay off, and "Continue with Google" opens a sample diary kept in the browser. Leave it unset for the **live** app, with real Google sign-in and the Supabase database (needs the Supabase keys). Locally: `NEXT_PUBLIC_DEMO_MODE=1 npm run dev` for the demo, `npm run dev` for live.
 
 
 **The music ends. The memories don't.**

@@ -7,12 +7,12 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /**
- * Demo switch. On the demo branch (redesign/afterset-v2) the app never talks to Supabase,
- * even when .env.local has keys: Landing → Sign in opens the sample diary, saved only in
- * this browser. The live branch (redesign/afterset-v2-live) sets this to false for real
- * Google sign-in and the database.
+ * Demo switch, set per deployment: NEXT_PUBLIC_DEMO_MODE=1 keeps the app off Supabase even
+ * when keys are set, so Landing → Sign in opens the sample diary, saved only in the browser.
+ * Unset (or 0), the app uses Supabase and Google sign-in when the keys are present.
+ * NEXT_PUBLIC_ values are fixed at build time: redeploy after changing it.
  */
-export const DEMO_MODE = true;
+export const DEMO_MODE = ["1", "true"].includes((process.env.NEXT_PUBLIC_DEMO_MODE ?? "").trim().toLowerCase());
 
 export const supabaseConfigured = !DEMO_MODE && Boolean(URL && KEY);
 
