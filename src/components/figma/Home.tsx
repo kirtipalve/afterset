@@ -8,16 +8,17 @@ import { useStore } from "@/lib/store";
 import { todayISO } from "@/lib/util";
 import { toShow } from "./adapt";
 import { AppFrame } from "./Frame";
+import { LogShowDialog } from "./LogShow";
 import { LogButton, Metrics, Orbit, ShowCard, format, isoDay, sec, toDate, type Show } from "./kit";
 
 /** Set once Home has appeared in this page load; client-side returns to Home skip the sequence. */
 let revealedThisLoad = false;
 
 /** The arrival sequence plays the first time Home appears after the app loads, as in the export. */
-function useReveal() {
+function useReveal(skip = false) {
   // Decided on the first render so the page never flashes fully visible before fading in.
   // (Home only renders in the browser, after the saved diary has loaded.)
-  const [reveal, setReveal] = useState(() => typeof window !== "undefined" && !revealedThisLoad);
+  const [reveal, setReveal] = useState(() => typeof window !== "undefined" && !revealedThisLoad && !skip);
   useEffect(() => {
     revealedThisLoad = true;
   }, []);
@@ -29,10 +30,12 @@ function useReveal() {
   return reveal;
 }
 
-export default function Home() {
+/** `logging` opens Log a show on arrival (the /add route); `onLogClose` runs when it closes. */
+export default function Home({ logging: startLogging = false, logEventId, onLogClose }: { logging?: boolean; logEventId?: string | null; onLogClose?: () => void } = {}) {
   const { lib, updateAttendance, toast, demo, signOut } = useStore();
   const router = useRouter();
-  const reveal = useReveal();
+  const reveal = useReveal(startLogging);
+  const [logging, setLogging] = useState(startLogging);
   const today = todayISO();
   const lifetime = useMemo(() => computeStats(lib), [lib]);
   const metrics = [lifetime.totalEvents, lifetime.uniqueArtists, lifetime.cities.length];
@@ -43,7 +46,11 @@ export default function Home() {
   const upcoming = going.slice(0, 4).map((e) => toShow(lib, e));
   const recent = entries.slice(0, 4).map((e) => toShow(lib, e));
   const open = (show: Show) => router.push(show.href);
-  const log = () => router.push("/add");
+  const log = () => setLogging(true);
+  const closeLog = () => {
+    setLogging(false);
+    onLogClose?.();
+  };
   const now = new Date();
   const rid = (id: string) => (reveal ? `34:${id}` : undefined);
   const name = lib.user.displayName.trim().split(/\s+/)[0] || lib.user.username;
@@ -122,6 +129,7 @@ export default function Home() {
           })}
         </section>
       </div>
+      {logging && <LogShowDialog close={closeLog} eventId={logEventId} />}
     </AppFrame>
   );
 }

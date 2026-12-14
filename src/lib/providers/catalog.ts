@@ -1,5 +1,6 @@
 import { buildCatalogEvents, buildSeedLibrary } from "../seed";
-import type { Artist, Library } from "../types";
+import { eventPlace } from "../selectors";
+import type { Artist, Library, MusicEvent } from "../types";
 import type { CatalogEvent, CatalogProvider } from "./types";
 
 const norm = (s: string) =>
@@ -35,11 +36,12 @@ export class LocalCatalogProvider implements CatalogProvider {
 
     const out: (CatalogEvent & { score: number })[] = [];
     for (const event of events.values()) {
-      const venue = venues.get(event.venueId);
-      if (!venue) continue;
+      const venue = event.venueId ? venues.get(event.venueId) : undefined;
+      if (event.venueId && !venue) continue;
+      const place = eventPlace(event, venue);
       const performances = perfs.filter((p) => p.eventId === event.id);
       const lineup = performances.map((p) => artists.get(p.artistId)).filter((a): a is Artist => !!a);
-      const hay = [event.name, event.tour ?? "", venue.name, venue.city, event.startDate.slice(0, 4), ...lineup.map((a) => a.name)].map(norm);
+      const hay = [event.name, event.tour ?? "", venue?.name ?? "", place.city, event.startDate.slice(0, 4), ...lineup.map((a) => a.name)].map(norm);
       let score = 0;
       for (const h of hay) {
         if (h.startsWith(q)) score += 3;
@@ -48,7 +50,7 @@ export class LocalCatalogProvider implements CatalogProvider {
       // All words must match, so "fred 2026" works
       const words = q.split(/\s+/);
       if (words.length > 1 && words.every((w) => hay.some((h) => h.includes(w)))) score += 2;
-      if (score > 0) out.push({ event, venue, performances, artists: lineup, score });
+      if (score > 0) out.push({ event, venue, place, performances, artists: lineup, score });
     }
     return out.sort((a, b) => b.score - a.score || b.event.startDate.localeCompare(a.event.startDate)).slice(0, 12);
   }
@@ -65,15 +67,25 @@ export class LocalCatalogProvider implements CatalogProvider {
   getEvent(id: string, lib: Library): CatalogEvent | undefined {
     const event = lib.events.find((e) => e.id === id) ?? this.base.events.find((e) => e.id === id);
     if (!event) return undefined;
-    const venue = lib.venues.find((v) => v.id === event.venueId) ?? this.base.venues.find((v) => v.id === event.venueId);
-    if (!venue) return undefined;
+    const venue = event.venueId ? (lib.venues.find((v) => v.id === event.venueId) ?? this.base.venues.find((v) => v.id === event.venueId)) : undefined;
+    if (event.venueId && !venue) return undefined;
     const performances = [...lib.performances.filter((p) => p.eventId === id)];
     for (const p of this.base.performances) if (p.eventId === id && !performances.some((x) => x.id === p.id)) performances.push(p);
     const artists = performances.map((p) => lib.artists.find((a) => a.id === p.artistId) ?? this.base.artists.find((a) => a.id === p.artistId)).filter((a): a is Artist => !!a);
-    return { event, venue, performances, artists };
+    return { event, venue, place: eventPlace(event, venue), performances, artists };
+  }
+
+  /** Festivals in the offline catalogue, for name suggestions. */
+  festivalEvents(): MusicEvent[] {
+    return this.base.events.filter((e) => e.type === "festival");
   }
 
   async searchArtists(query: string, lib: Library): Promise<Artist[]> {
+    return this.searchArtistsSync(query, lib);
+  }
+
+  /** Artists by name: the person's own and the offline catalogue's. */
+  searchArtistsSync(query: string, lib: Library): Artist[] {
     const q = norm(query.trim());
     if (!q) return [];
     const all = new Map([...this.base.artists, ...lib.artists].map((a) => [a.id, a]));

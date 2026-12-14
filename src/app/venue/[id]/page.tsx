@@ -20,7 +20,7 @@ export default function VenuePage() {
         <NotFoundBlock />
       </Screen>
     );
-  const here = getEntries(lib).filter((e) => e.venue.id === id);
+  const here = getEntries(lib).filter((e) => e.venue?.id === id);
   const rated = here.map((e) => e.review?.rating).filter((r): r is number => !!r);
   const avg = rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null;
   const u = lib.user.username;

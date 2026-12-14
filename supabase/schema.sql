@@ -58,7 +58,12 @@ create table if not exists public.events (
   id         text primary key,
   name       text not null,
   type       text not null check (type in ('concert','festival','dj_set','rave','gig')),
-  venue_id   text not null references public.venues,
+  venue_id   text references public.venues,        -- optional: a show can be logged with just a city
+  city         text,                                -- the show's own place, used when venue_id is null
+  country      text,
+  country_code text,
+  lat          double precision,
+  lng          double precision,
   start_date date not null,
   end_date   date,
   tour       text,
@@ -67,6 +72,14 @@ create table if not exists public.events (
   source     text not null default 'manual',
   created_by uuid references auth.users on delete set null default auth.uid()
 );
+
+-- Optional venue (Dec 2026). Existing rows keep their venue; new rows may store only a city.
+alter table public.events alter column venue_id drop not null;
+alter table public.events add column if not exists city text;
+alter table public.events add column if not exists country text;
+alter table public.events add column if not exists country_code text;
+alter table public.events add column if not exists lat double precision;
+alter table public.events add column if not exists lng double precision;
 
 create table if not exists public.performances (
   id           text primary key,

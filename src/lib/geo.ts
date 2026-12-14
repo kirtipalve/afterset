@@ -1,12 +1,7 @@
 /** A small built-in gazetteer so manually logged events can go on the map without a geocoding API. */
 
-export interface Place {
-  city: string;
-  country: string;
-  countryCode: string;
-  lat: number;
-  lng: number;
-}
+import type { Place } from "./types";
+export type { Place };
 
 export const CITIES: Place[] = [
   ["New York", "United States", "US", 40.7128, -74.006],
@@ -64,6 +59,28 @@ export const CITIES: Place[] = [
 export function findPlace(city: string): Place | undefined {
   const q = city.trim().toLowerCase();
   return CITIES.find((c) => c.city.toLowerCase() === q);
+}
+
+const COUNTRY_CODES = new Map(CITIES.map((c) => [c.country.toLowerCase(), { name: c.country, code: c.countryCode }]));
+
+/**
+ * The place for a typed city. Uses a city the person has logged before, then the built-in list.
+ * "Porto, Portugal" style input sets the country too. Unknown cities keep their name with no
+ * coordinates (0, 0) and country code "XX", so they count as a city but never appear on the map
+ * or in country counts.
+ */
+export function resolvePlace(input: string, known: Place[] = []): Place {
+  const [rawCity, ...rest] = input.split(",");
+  const city = rawCity.trim().replace(/\s+/g, " ");
+  const countryText = rest.join(",").trim();
+  const q = city.toLowerCase();
+  const country = countryText ? COUNTRY_CODES.get(countryText.toLowerCase()) : undefined;
+  const sameCountry = (p: Place) => !countryText || p.country.toLowerCase() === countryText.toLowerCase() || p.countryCode.toLowerCase() === countryText.toLowerCase();
+  const prior = known.find((p) => p.city.toLowerCase() === q && sameCountry(p) && (p.lat || p.lng)) ?? known.find((p) => p.city.toLowerCase() === q && sameCountry(p));
+  if (prior) return { ...prior };
+  const builtIn = CITIES.find((c) => c.city.toLowerCase() === q && sameCountry(c));
+  if (builtIn) return { ...builtIn };
+  return { city, country: country?.name ?? countryText, countryCode: country?.code ?? "XX", lat: 0, lng: 0 };
 }
 
 export function searchPlaces(q: string, limit = 6): Place[] {

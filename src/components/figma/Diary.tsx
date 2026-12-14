@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { getEntries, getPlanned } from "@/lib/selectors";
 import { EVENT_TYPE_LABEL, type EventType, type Library } from "@/lib/types";
 import { toShow } from "./adapt";
+import { LogShowDialog } from "./LogShow";
 import { Dialog, Image, LogButton, ShowCard, dark, field, format, icon, isoDay, light, nameOf, orderDate, toolbar, type Show } from "./kit";
 
 type DiaryView = "grid" | "timeline" | "calendar";
@@ -81,7 +82,8 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
   const setFilters = (f: Partial<Filters>) => setParams(f);
   const clearFilters = () => setParams(Object.fromEntries(FILTERS.map((k) => [k, ""])));
   const open = (show: Show) => router.push(show.href);
-  const log = () => router.push("/add");
+  const [logging, setLogging] = useState(false);
+  const log = () => setLogging(true);
 
   const activeFilters = FILTERS.filter((key) => filters[key]);
   const q = query.trim().toLowerCase();
@@ -157,6 +159,7 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
         })}
         {!years.length && <p className="rounded-lg bg-panel p-5 text-sm text-muted">{shows.length ? "No shows match this view or search." : "No shows yet."}</p>}
       </div>}
+      {logging && <LogShowDialog close={() => setLogging(false)} />}
       {filterOpen && <Dialog title="Filters" close={() => setFilterOpen(false)}>
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); setFilterOpen(false); }}>
           {(Object.entries(filterOptions) as [FilterKey, string[]][]).filter(([key, options]) => key !== "tag" || options.length > 0).map(([key, options]) => <label key={key} className="grid gap-1 text-sm">

@@ -32,7 +32,7 @@ export default function Reviews() {
                         <Stars value={e.review?.rating} compact />
                         {e.attendance.liked && <Heart on />}
                         <small>
-                          {monoDate(e.event.startDate)} · {e.venue.city.toUpperCase()}
+                          {monoDate(e.event.startDate)} · {e.place.city.toUpperCase()}
                         </small>
                       </span>
                       <p>{e.review?.body}</p>

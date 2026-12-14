@@ -1,4 +1,5 @@
-import { getEntries } from "./selectors";
+import { findPlace } from "./geo";
+import { getEntries, hasCountry, located } from "./selectors";
 import type { Artist, Entry, EventType, Friend, Genre, Library, Venue } from "./types";
 import { parseDate, yearOf } from "./util";
 
@@ -14,6 +15,9 @@ export const GENRE_COLORS: Record<Genre, string> = {
   "Soul & Funk": "#E8B4FF",
   Other: "#9A9EA6",
 };
+
+/** One key per city: the same name in the same country is the same city. */
+export const cityKey = (p: { city: string; countryCode: string }) => `${p.city.trim().toLowerCase()}|${p.countryCode}`;
 
 export const ELECTRONIC: Genre[] = ["House", "Melodic Techno", "Techno", "Indie Electronic", "Bass"];
 
@@ -122,24 +126,28 @@ export function computeStats(lib: Library, scope: "all" | number = "all"): Stats
   const setsSeen = entries.reduce((s, e) => s + e.performances.length, 0);
 
   // Cities & countries
+  // Cities come from the venue or, for shows logged without one, the show's own city.
   const cityMap = new Map<string, CityStat>();
   for (const e of entries) {
-    const k = `${e.venue.city}|${e.venue.countryCode}`;
+    const p = e.place;
+    if (!p.city) continue;
+    const k = cityKey(p);
     const c = cityMap.get(k);
     if (c) {
       c.count++;
       c.entries.push(e);
-    } else
-      cityMap.set(k, { city: e.venue.city, country: e.venue.country, countryCode: e.venue.countryCode, lat: e.venue.lat, lng: e.venue.lng, count: 1, entries: [e] });
+      if (!located(c) && located(p)) Object.assign(c, { lat: p.lat, lng: p.lng });
+    } else cityMap.set(k, { city: p.city, country: p.country, countryCode: p.countryCode, lat: p.lat, lng: p.lng, count: 1, entries: [e] });
   }
   const cities = [...cityMap.values()].sort((a, b) => b.count - a.count);
-  const countries = [...countBy(entries, (e) => e.venue.countryCode).values()]
-    .map(({ item, count }) => ({ item: { name: item.venue.country, code: item.venue.countryCode }, count }))
+  const countries = [...countBy(entries.filter((e) => hasCountry(e.place)), (e) => e.place.countryCode).values()]
+    .map(({ item, count }) => ({ item: { name: item.place.country, code: item.place.countryCode }, count }))
     .sort((a, b) => b.count - a.count);
 
-  // Venues
-  const venueCounts = [...countBy(entries, (e) => e.venue.id).values()].map(({ item, count }) => {
-    const rated = entries.filter((e) => e.venue.id === item.venue.id && e.review?.rating).map((e) => e.review!.rating!);
+  // Venues: only shows that have one
+  const withVenue = entries.filter((e): e is Entry & { venue: Venue } => !!e.venue);
+  const venueCounts = [...countBy(withVenue, (e) => e.venue.id).values()].map(({ item, count }) => {
+    const rated = withVenue.filter((e) => e.venue.id === item.venue.id && e.review?.rating).map((e) => e.review!.rating!);
     return { item: item.venue, count, avgRating: rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null };
   });
   venueCounts.sort((a, b) => b.count - a.count || (b.avgRating ?? 0) - (a.avgRating ?? 0));
@@ -198,7 +206,7 @@ export function computeStats(lib: Library, scope: "all" | number = "all"): Stats
       events: ye.length,
       artists: new Set(ye.flatMap((e) => e.artists.map((a) => a.id))).size,
       festivals: ye.filter((e) => e.event.type === "festival").length,
-      cities: new Set(ye.map((e) => e.venue.city + e.venue.countryCode)).size,
+      cities: new Set(ye.filter((e) => e.place.city).map((e) => cityKey(e.place))).size,
       avgRating: rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null,
       topGenre: g[0]?.item ?? null,
     };
@@ -230,8 +238,9 @@ export function computeStats(lib: Library, scope: "all" | number = "all"): Stats
 
   // Estimates
   const hoursOfMusic = entries.reduce((s, e) => s + HOURS_BY_TYPE[e.event.type] * festivalDays(e), 0);
-  const home = lib.venues.find((v) => v.city.toLowerCase() === lib.user.homeCity.toLowerCase());
-  const kmTravelled = home ? Math.round(entries.reduce((s, e) => s + 2 * haversineKm(home, e.venue), 0)) : 0;
+  const homeCity = lib.user.homeCity.trim().toLowerCase();
+  const home = homeCity ? all.map((e) => e.place).find((p) => p.city.toLowerCase() === homeCity && located(p)) ?? findPlace(homeCity) : undefined;
+  const kmTravelled = home ? Math.round(entries.filter((e) => located(e.place)).reduce((s, e) => s + 2 * haversineKm(home, e.place), 0)) : 0;
 
   const lateNights = entries.filter((e) => isLate(e.performances.find((p) => p.startTime)?.startTime)).length;
 

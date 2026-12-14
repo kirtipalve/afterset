@@ -1,4 +1,30 @@
-import type { Artist, Entry, Genre, Library, Venue } from "./types";
+import type { Artist, Entry, Genre, Library, MusicEvent, Place, Venue } from "./types";
+
+/** Used when an event has neither a venue nor a place, which only very old or broken data can have. */
+const NOWHERE: Place = { city: "", country: "", countryCode: "XX", lat: 0, lng: 0 };
+
+/** Older versions saved shows logged without a venue against a made-up venue with this name. */
+const PLACEHOLDER_VENUE = "Somewhere special";
+
+/** The event's venue, if it has one that we know about. */
+export function eventVenue(idx: LibraryIndex, event: MusicEvent): Venue | undefined {
+  return event.venueId ? idx.venue.get(event.venueId) : undefined;
+}
+
+/** A real venue, or undefined for the stand-in older versions created when no venue was given. */
+const realVenue = (v: Venue | undefined) => (v && v.name !== PLACEHOLDER_VENUE && v.name.trim() ? v : undefined);
+
+/** City and country for an event: from its venue, else its own place. */
+export function eventPlace(event: MusicEvent, venue: Venue | undefined): Place {
+  if (venue) return { city: venue.city, country: venue.country, countryCode: venue.countryCode, lat: venue.lat, lng: venue.lng };
+  return event.place ?? NOWHERE;
+}
+
+/** True when a place has real coordinates (not the 0,0 used for unknown cities). */
+export const located = (p: { lat: number; lng: number }) => !!(p.lat || p.lng);
+
+/** True when the country is known. */
+export const hasCountry = (p: Place) => !!p.countryCode && p.countryCode !== "XX";
 
 export interface LibraryIndex {
   artist: Map<string, Artist>;
@@ -33,8 +59,9 @@ function build(lib: Library) {
   for (const att of lib.attendances) {
     const event = idx.event.get(att.eventId);
     if (!event) continue;
-    const venue = idx.venue.get(event.venueId);
-    if (!venue) continue;
+    const venue = eventVenue(idx, event);
+    // An event that names a venue we can't find is incomplete data; skip it as before.
+    if (event.venueId && !venue) continue;
     const performances = att.performanceIds.map((id) => idx.perf.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
     const sorted = [...performances].sort((a, b) => Number(!!b.isHeadliner) - Number(!!a.isHeadliner));
     const artists = sorted.map((p) => idx.artist.get(p.artistId)).filter((a): a is Artist => !!a);
@@ -45,7 +72,8 @@ function build(lib: Library) {
     const entry: Entry = {
       attendance: att,
       event,
-      venue,
+      venue: realVenue(venue),
+      place: eventPlace(event, venue),
       performances: sorted,
       artists,
       lineup,

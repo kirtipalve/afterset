@@ -46,7 +46,7 @@ This folder holds a reference copy of the approved Figma Make export: `src/App.t
   - **Reviews:** Profile → Recent reviews → All reviews (`/[username]/reviews`).
   - Each of these pages links back to its Diary tab.
 - **Diary tabs:** can be linked to with `?tab=favourites|lists|want-to-see`.
-- **Logging (`/add`, including event search):** opened from Log a show on Home and Diary.
+- **Logging:** Log a show on Home, Diary and Stats opens the export's "Log a show" dialog in place, as in the export. `/add` opens the same dialog over Home.
 - **Stats:** Music DNA (the default), By the Numbers, and Wrapped (`?section=numbers|wrapped`). Wrapped always covers one year; `&play=YEAR` opens its full-screen recap.
 - **Profile:** personal information, music identity, highlights (the pinned four), recent shows with Open diary, reviews and lists.
 - **Settings:**
@@ -63,7 +63,13 @@ This folder holds a reference copy of the approved Figma Make export: `src/App.t
 ## Known gaps
 
 - **Interim artwork:** shows without real artwork borrow the Figma frame photographs, with their title colours (`src/lib/placeholderArt.ts`; set `USE_FIGMA_PLACEHOLDER_ART` to false to turn this off). Real covers, posters and photos always take precedence.
-- **Not in the export:** the show page, logging (`/add`), stats, profile, settings, search and onboarding (`/welcome`). They keep their existing layout, restyled to the Figma colours and font. Stats has no Figma frames and was designed separately (below).
+- **Log a show:** this follows the export's `LogForm`: its Dialog, fields, Status and Rating selects, and "Save show" button, in the same order. These are additions to it:
+  - Artist suggestions (your artists, then Spotify).
+  - An "It was a festival" checkbox, which brings up "Artists you saw (optional)" and a last day.
+  - A collapsed "More details (optional)" for review, favourite song and moment, who you went with, ticket and photos.
+  - Half-star ratings.
+  - "Want to see" is not a status. Use Diary → Want to see for artists.
+- **Not in the export:** the show page, stats, profile, settings, search and onboarding (`/welcome`). They keep their existing layout, restyled to the Figma colours and font. Stats has no Figma frames and was designed separately (below).
 - **Phone Diary toolbar:** it now wraps onto its own line under 640px. The export overflowed sideways by 97px at 390px wide.
 - **Half stars:** shown as `½`. The export only had whole stars.
 - **Sound control:** a small speaker icon with a switch, fixed in the bottom-left corner on Landing, Sign-in and Welcome (`figma/AmbientPlayer.tsx`, mounted once in the root layout). Sound is on by default and the choice is remembered. Browsers block sound until the first click, tap or key press, so playback starts then. Music keeps playing between those pages and fades out everywhere else, Home included: the approved Home frame has no sound control, and audio must not play without one. The export used a "♪ Sound off" button in the Landing footer.

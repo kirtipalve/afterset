@@ -63,10 +63,15 @@ function EntryView({ lib, e, owner, u }: { lib: Library; e: Entry; owner: boolea
           <h1>{e.event.name}</h1>
           <p>
             {fmtRange(e.event.startDate, e.event.endDate)} ·{" "}
-            <Link href={`/venue/${e.venue.id}`} className="inline-link">
-              {e.venue.name}
-            </Link>
-            , {e.venue.city}, {e.venue.country}
+            {e.venue && (
+              <>
+                <Link href={`/venue/${e.venue.id}`} className="inline-link">
+                  {e.venue.name}
+                </Link>
+                ,{" "}
+              </>
+            )}
+            {[e.place.city, e.place.country].filter(Boolean).join(", ")}
           </p>
           <div className="entry-meta">
             {e.review?.rating ? <Stars value={e.review.rating} showValue /> : null}
@@ -312,7 +317,7 @@ function EditEntry({ e, lib, onDone }: { e: Entry; lib: Library; onDone: () => v
           <span className="ps-kicker">EDIT ENTRY</span>
           <h1>{e.event.name}</h1>
           <p>
-            {fmtDate(e.event.startDate)} · {e.venue.name}
+            {fmtDate(e.event.startDate)} · {e.venue?.name ?? e.place.city}
           </p>
         </div>
       </div>

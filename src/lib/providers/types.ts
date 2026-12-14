@@ -1,4 +1,4 @@
-import type { Artist, Library, MusicEvent, Performance, Venue } from "../types";
+import type { Artist, Library, MusicEvent, Performance, Place, Venue } from "../types";
 
 /**
  * Where a user's library lives. The app always works on a whole in-memory
@@ -17,7 +17,8 @@ export interface LibraryProvider {
 /** An event from a catalogue, with everything needed to log it. */
 export interface CatalogEvent {
   event: MusicEvent;
-  venue: Venue;
+  venue?: Venue;
+  place: Place;
   performances: Performance[];
   artists: Artist[];
 }

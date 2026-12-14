@@ -24,9 +24,18 @@ Requires Node 18.18 or newer.
 | `npm run typecheck` | TypeScript check |
 | `npm run verify:seed` | Runs the stats engine on the sample diary and checks 32 shows, 47 artists, 8 festivals, 12 cities, 6 countries |
 
+### Spotify artist search (optional)
+
+Log a show suggests artists as you type: your own artists first, then Spotify's when `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` are set in `.env.local` or in Vercel (server only; never prefix them with `NEXT_PUBLIC_`).
+
+- **How it works:** the browser calls `/api/artists/search`, which uses Spotify's Client Credentials flow on the server. The token is cached. Results are cached for 10 minutes. There is a limit of 40 searches a minute per visitor.
+- **When Spotify refuses or is busy:** a 429 is honoured through `Retry-After`. If Spotify refuses the app, search pauses for 10 minutes. Neither case breaks logging: the form says suggestions are unavailable, and any typed name is accepted.
+- **What's stored:** only the artist's name, Spotify id and a small profile image. The suggestion list credits Spotify.
+- **Eligibility:** Spotify's Personal tier (formerly Development Mode) is for non-commercial use, up to 5 users. A public launch needs its Business tier (a registered business, verified). Spotify's 2026 changelogs keep `GET /search`, capped at 10 results. Check your app's Web API tier in the Spotify dashboard before relying on it.
+
 ### setlist.fm
 
-Add a show searches setlist.fm when `SETLISTFM_API_KEY` is set in `.env.local` (server only, never sent to the browser). Calls go through `/api/setlistfm/*`, are spaced at least 600 ms apart and cached for a day, to stay inside setlist.fm's limits (2 a second, 1,440 a day). Setlists at the same venue on the same date are grouped into one show, so a festival is one entry. Songs are ignored. Without a key, search falls back to the built-in catalogue.
+The server routes `/api/setlistfm/*` remain (key `SETLISTFM_API_KEY`, server only), but Log a show no longer uses them. Logging never depends on an external event catalogue.
 
 ## Pages
 
@@ -35,7 +44,7 @@ Add a show searches setlist.fm when `SETLISTFM_API_KEY` is set in `.env.local` (
 | `/` | Landing (signed out) or Home: Going with countdowns, "Went to …? Add your entry" for past plans, recent covers, on this day, this year so far |
 | `/sign-in` | One button: Continue with Google |
 | `/welcome` | Username, home city and photo, then keep or clear the diary |
-| `/add` | Find a show (built-in catalogue and setlist.fm) or add manually → tick the sets you saw, optional per-set ratings ("Rate sets") → rating, ♥, review, tags, who you went with, photos, ticket. Future dates become Going |
+| `/add` | Opens Log a show over Home (the same dialog as the Log a show button). Required: artist (or festival), date, city. Optional: venue, rating, and under More details: review, favourite song and moment, who you went with, ticket, photos. Festivals can list the artists you saw. A future date must be Going. `?event=<id>` starts from that event |
 | `/[username]` | Profile: stats, top four, recent, reviews, lists |
 | `/[username]/diary` | Rows by month or a cover grid; filters for year, type, rating, artist, venue, city, tag; sort by date or rating (all in the URL) |
 | `/[username]/entry/[id]` | One entry: sets with ratings and notes, photos (choose a cover), details. Edit, add to list, pin to top four, share, delete |
@@ -60,17 +69,20 @@ src/
     stats.ts            Statistics
     store.tsx           Library state, actions and saving
     server/setlistfm.ts setlist.fm client (server only)
-    setlistfm-client.ts Browser side: calls our routes and maps shows into the data model
+    server/spotify.ts   Spotify artist search (server only)
     providers/          localStorage, Supabase and catalogue providers
 design/                 Figma Make export the UI is built from (reference only, see design/README.md)
 archive/v1-ui/          The previous UI, kept for reference
 docs/phase-0.md         Product decisions, flows and design system
 supabase/schema.sql     Database schema (v1; lists, likes, tags and set ratings are not in it yet)
+supabase/migrations/    Changes to run on an existing database (20261214_optional_venue.sql)
 ```
 
 ### Data model
 
-- **Event** at a **Venue**; **Performance** = one artist at one event.
+- **Event**: at a **Venue**, or, when no venue was given, with its own city (`place`). Every entry has `place` (city, country, coordinates); `venue` is optional. **Performance** = one artist at one event.
+- **No inferred shared shows:** every log creates the person's own event. Two people logging the same artist in the same city on the same night get two separate events.
+- **Missing venues in stats:** shows without a venue still count towards shows, artists, cities and countries. They are left out of venue counts and room-size figures. A city the app doesn't recognise counts as a city, but is not mapped and not counted as a country (type "City, Country" to set the country).
 - **Attendance** = one person at one event, once per event, so a festival counts as one show. `performanceIds` are the sets you saw: artist stats use only these. `sets` holds optional per-set ratings and notes.
 - Reviews, photos, friends, lists and Want to see hang off the attendance or the user.
 

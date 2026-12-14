@@ -146,7 +146,7 @@ export function Cover({ title, date, city, photo, poster, size = "md", className
  */
 export function EntryCover({ entry, size = "md", fluid }: { entry: Entry; size?: CoverSize; fluid?: boolean }) {
   const chosen = entry.attendance.coverPhotoId ? entry.photos.find((p) => p.id === entry.attendance.coverPhotoId) : undefined;
-  const common = { title: entry.event.name, date: entry.event.startDate, city: entry.venue.city, size, fluid };
+  const common = { title: entry.event.name, date: entry.event.startDate, city: entry.place.city, size, fluid };
   if (chosen) return <Cover {...common} photo={chosen} />;
   if (entry.event.imageUrl) return <Cover {...common} poster={entry.event.imageUrl} />;
   const artistPhoto = entry.artists.find((a) => a.imageUrl)?.imageUrl;
@@ -315,7 +315,7 @@ export function ShowRow({ entry, href, day, repeat, meta }: { entry: Entry; href
       <EntryCover entry={entry} size="xs" />
       <div className="ps-row-copy">
         <strong>{entry.event.name}</strong>
-        <span>{meta ?? `${entry.venue.name}, ${entry.venue.city}`}</span>
+        <span>{meta ?? [entry.venue?.name, entry.place.city].filter(Boolean).join(", ")}</span>
       </div>
       <Stars value={entry.review?.rating} compact />
       <span className="row-heart">{entry.attendance.liked && <Heart on />}</span>

@@ -72,11 +72,23 @@ export interface Venue {
   capacity?: number;
 }
 
+/** Where something happened, at city level. */
+export interface Place {
+  city: string;
+  country: string;
+  countryCode: string; // ISO-2, "XX" when unknown
+  lat: number;
+  lng: number;
+}
+
 export interface MusicEvent {
   id: string;
   name: string;
   type: EventType;
-  venueId: string;
+  /** Optional: a show can be logged with just a city. */
+  venueId?: string;
+  /** The city, for events logged without a venue. Events with a venue use the venue's city. */
+  place?: Place;
   startDate: string; // ISO date (YYYY-MM-DD)
   endDate?: string; // festivals
   tour?: string;
@@ -198,7 +210,10 @@ export interface Library {
 export interface Entry {
   attendance: Attendance;
   event: MusicEvent;
-  venue: Venue;
+  /** Missing when the show was logged without a venue. */
+  venue?: Venue;
+  /** City and country: the venue's, or the event's own when there is no venue. Always set. */
+  place: Place;
   performances: Performance[]; // performances seen
   artists: Artist[]; // artists seen, headliners first
   lineup: Artist[]; // full lineup at the event

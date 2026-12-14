@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LIBRARY_VERSION } from "../seed";
-import type { Attendance, Library, ShowList } from "../types";
+import type { Attendance, Library, MusicEvent, Place, ShowList, Venue } from "../types";
 import type { LibraryProvider } from "./types";
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,6 +25,17 @@ export function getSupabase(): SupabaseClient | null {
 
 type Row = Record<string, unknown>;
 
+/**
+ * Stand-in venues for databases that haven't run supabase/migrations/20261214_optional_venue.sql:
+ * there events.venue_id is still required, so a city-only show points at a "city-…" venue row
+ * that holds just the city. These rows are read back as a show without a venue.
+ */
+const CITY_VENUE = "city-";
+const cityVenueId = (p: Place) => `${CITY_VENUE}${p.countryCode.toLowerCase()}-${p.city.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}`;
+
+/** Postgres/PostgREST errors that mean the optional-venue migration hasn't run. */
+const needsMigration = (message: string) => /venue_id|country_code|column .*events|could not find the '(city|country|country_code|lat|lng)' column/i.test(message);
+
 function must<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
@@ -41,6 +52,8 @@ export class SupabaseLibraryProvider implements LibraryProvider {
   /** data: URL → Storage URL, so images from local mode are uploaded once. */
   private uploaded = new Map<string, string>();
   private pending: Library | null = null;
+  /** False once a write shows the database predates optional venues. */
+  private optionalVenues = true;
 
   constructor(
     private sb: SupabaseClient,
@@ -76,9 +89,12 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       byIds("performances", "event_id", eventIds),
       this.sb.from("lists").select("*").eq("user_id", uid).order("updated_at", { ascending: false }).then(must),
     ])) as Row[][];
-    const venueIds = [...new Set(events.map((e) => e.venue_id as string))];
+    const venueIds = [...new Set(events.map((e) => e.venue_id as string | null).filter((id): id is string => !!id))];
     const artistIds = [...new Set([...perfs.map((p) => p.artist_id as string), ...bucket.map((b) => b.artist_id as string)])];
     const [venues, artists] = (await Promise.all([byIds("venues", "id", venueIds), byIds("artists", "id", artistIds)])) as Row[][];
+
+    const allVenues: Venue[] = venues.map((v) => ({ id: v.id as string, name: v.name as string, city: v.city as string, country: v.country as string, countryCode: v.country_code as string, lat: v.lat as number, lng: v.lng as number, capacity: (v.capacity as number) ?? undefined }));
+    const venueById = new Map(allVenues.map((v) => [v.id, v]));
 
     if (track) {
       this.known.attendances = new Set(attIds);
@@ -104,8 +120,26 @@ export class SupabaseLibraryProvider implements LibraryProvider {
         onboarded: profile.onboarded as boolean,
       },
       artists: artists.map((a) => ({ id: a.id as string, name: a.name as string, genre: a.genre as never, subgenres: a.subgenres as string[], origin: a.origin as string, imageUrl: (a.image_url as string) ?? undefined, hue: a.hue as number, externalIds: a.external_ids as never })),
-      venues: venues.map((v) => ({ id: v.id as string, name: v.name as string, city: v.city as string, country: v.country as string, countryCode: v.country_code as string, lat: v.lat as number, lng: v.lng as number, capacity: (v.capacity as number) ?? undefined })),
-      events: events.map((e) => ({ id: e.id as string, name: e.name as string, type: e.type as never, venueId: e.venue_id as string, startDate: e.start_date as string, endDate: (e.end_date as string) ?? undefined, tour: (e.tour as string) ?? undefined, imageUrl: (e.image_url as string) ?? undefined, hue: e.hue as number, source: e.source as never })),
+      venues: allVenues.filter((v) => !v.id.startsWith(CITY_VENUE)),
+      events: events.map((e): MusicEvent => {
+        const venueId = (e.venue_id as string | null) ?? undefined;
+        const stand = venueId?.startsWith(CITY_VENUE) ? venueById.get(venueId) : undefined;
+        const own: Place | undefined = e.city ? { city: e.city as string, country: (e.country as string) ?? "", countryCode: (e.country_code as string) ?? "XX", lat: (e.lat as number) ?? 0, lng: (e.lng as number) ?? 0 } : undefined;
+        const place = own ?? (stand ? { city: stand.city, country: stand.country, countryCode: stand.countryCode, lat: stand.lat, lng: stand.lng } : undefined);
+        return {
+          id: e.id as string,
+          name: e.name as string,
+          type: e.type as never,
+          ...(venueId && !stand ? { venueId } : {}),
+          ...(place && (!venueId || stand) ? { place } : {}),
+          startDate: e.start_date as string,
+          endDate: (e.end_date as string) ?? undefined,
+          tour: (e.tour as string) ?? undefined,
+          imageUrl: (e.image_url as string) ?? undefined,
+          hue: e.hue as number,
+          source: e.source as never,
+        };
+      }),
       performances: perfs.map((p) => ({ id: p.id as string, eventId: p.event_id as string, artistId: p.artist_id as string, day: (p.day as number) ?? undefined, stage: (p.stage as string) ?? undefined, startTime: (p.start_time as string) ?? undefined, isHeadliner: p.is_headliner as boolean })),
       attendances: atts.map(
         (a): Attendance => ({
@@ -182,7 +216,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
     await up("profiles", [{ id: uid, username: lib.user.username, display_name: lib.user.displayName, bio: lib.user.bio, avatar_url: avatar, home_city: lib.user.homeCity, pronouns: lib.user.pronouns ?? null, favourites: lib.favourites, is_public: lib.user.isPublic !== false, onboarded: !!lib.user.onboarded }]);
     await add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {} })));
     await add("venues", lib.venues.map((v) => ({ id: v.id, name: v.name, city: v.city, country: v.country, country_code: v.countryCode, lat: v.lat, lng: v.lng, capacity: v.capacity ?? null })));
-    await add("events", lib.events.map((e) => ({ id: e.id, name: e.name, type: e.type, venue_id: e.venueId, start_date: e.startDate, end_date: e.endDate ?? null, tour: e.tour ?? null, image_url: e.imageUrl ?? null, hue: e.hue, source: e.source })));
+    await this.writeEvents(lib.events, add);
     await add("performances", lib.performances.map((p) => ({ id: p.id, event_id: p.eventId, artist_id: p.artistId, day: p.day ?? null, stage: p.stage ?? null, start_time: p.startTime ?? null, is_headliner: !!p.isHeadliner })));
     await up("friends", lib.friends.map((f) => ({ id: f.id, user_id: uid, name: f.name, handle: f.handle ?? null, hue: f.hue })));
     await up("attendances", lib.attendances.map((a) => ({ id: a.id, user_id: uid, event_id: a.eventId, status: a.status, ticket: a.ticket ?? null, created_at: a.createdAt, liked: !!a.liked, tags: a.tags ?? [], set_notes: a.sets ?? {}, cover_photo_id: a.coverPhotoId ?? null })));
@@ -216,6 +250,29 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       reviews: new Set(lib.reviews.map((r) => r.id)),
       lists: new Set(lib.lists.map((l) => l.id)),
     };
+  }
+
+  /** Writes events, with a fallback for databases from before venues were optional. */
+  private async writeEvents(events: MusicEvent[], add: (table: string, rows: Row[]) => Promise<void>) {
+    const base = (e: MusicEvent) => ({ id: e.id, name: e.name, type: e.type, start_date: e.startDate, end_date: e.endDate ?? null, tour: e.tour ?? null, image_url: e.imageUrl ?? null, hue: e.hue, source: e.source });
+    const venueless = events.filter((e) => !e.venueId);
+    if (this.optionalVenues) {
+      try {
+        // Venue events are written without the new columns, so they work on any schema.
+        await add("events", events.filter((e) => e.venueId).map((e) => ({ ...base(e), venue_id: e.venueId })));
+        const p = (e: MusicEvent) => e.place;
+        await add("events", venueless.map((e) => ({ ...base(e), venue_id: null, city: p(e)?.city ?? "", country: p(e)?.country ?? "", country_code: p(e)?.countryCode ?? "XX", lat: p(e)?.lat ?? 0, lng: p(e)?.lng ?? 0 })));
+        return;
+      } catch (err) {
+        if (!venueless.length || !needsMigration(String((err as Error).message))) throw err;
+        this.optionalVenues = false;
+      }
+    }
+    // Older schema: point city-only shows at a stand-in venue row holding the city.
+    const places = new Map(venueless.map((e) => [e.id, e.place ?? { city: "", country: "", countryCode: "XX", lat: 0, lng: 0 }]));
+    const stands = new Map([...places.values()].map((p) => [cityVenueId(p), p]));
+    await add("venues", [...stands].map(([id, p]) => ({ id, name: "", city: p.city, country: p.country, country_code: p.countryCode, lat: p.lat, lng: p.lng, capacity: null })));
+    await add("events", venueless.map((e) => ({ ...base(e), venue_id: cityVenueId(places.get(e.id)!) })));
   }
 
   async storePhoto(dataUrl: string, path: string): Promise<string> {

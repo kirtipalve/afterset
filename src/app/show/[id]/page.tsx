@@ -31,17 +31,22 @@ export default function ShowPage() {
     <Screen>
       <div className="entity-hero">
         <div className="entity-cover">
-          <Cover title={ev.event.name} date={ev.event.startDate} city={ev.venue.city} size="md" />
+          <Cover title={ev.event.name} date={ev.event.startDate} city={ev.place.city} size="md" />
         </div>
         <div>
           <span className="type-badge">{EVENT_TYPE_LABEL[ev.event.type].toUpperCase()}</span>
           <h1>{ev.event.name}</h1>
           <p>
             {fmtRange(ev.event.startDate, ev.event.endDate)} ·{" "}
-            <Link href={`/venue/${ev.venue.id}`} className="inline-link">
-              {ev.venue.name}
-            </Link>
-            , {ev.venue.city}, {ev.venue.country}
+            {ev.venue && (
+              <>
+                <Link href={`/venue/${ev.venue.id}`} className="inline-link">
+                  {ev.venue.name}
+                </Link>
+                ,{" "}
+              </>
+            )}
+            {[ev.place.city, ev.place.country].filter(Boolean).join(", ")}
           </p>
           {ev.event.tour && <p className="tour">{ev.event.tour}</p>}
         </div>

@@ -67,7 +67,7 @@ export default function ArtistPage() {
               <h2>Your shows</h2>
             </div>
             {col.entries.map((e) => (
-              <ShowRow key={e.attendance.id} entry={e} href={`/${u}/entry/${e.attendance.id}`} meta={`${monoDate(e.event.startDate)} · ${e.venue.name}, ${e.venue.city}`} />
+              <ShowRow key={e.attendance.id} entry={e} href={`/${u}/entry/${e.attendance.id}`} meta={`${monoDate(e.event.startDate)} · ${[e.venue?.name, e.place.city].filter(Boolean).join(", ")}`} />
             ))}
           </section>
         </>
@@ -82,7 +82,7 @@ export default function ArtistPage() {
             <h2>Going</h2>
           </div>
           {going.map((e) => (
-            <ShowRow key={e.attendance.id} entry={e} href={`/${u}/entry/${e.attendance.id}`} meta={`${monoDate(e.event.startDate)} · ${e.venue.name}`} />
+            <ShowRow key={e.attendance.id} entry={e} href={`/${u}/entry/${e.attendance.id}`} meta={`${monoDate(e.event.startDate)} · ${e.venue?.name ?? e.place.city}`} />
           ))}
         </section>
       )}

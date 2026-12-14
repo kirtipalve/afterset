@@ -18,12 +18,14 @@ To start signed out again: Settings → Account → Sign out.
 ## Signed in
 
 - [ ] `/`: Home. Greeting, Going countdowns, "Went to …?" prompt (appears once a Going date has passed), Recent, This year
-- [ ] `/add`: search the sample shows and setlist.fm ("fred again india", "odesza 2023", "fred again in mumbai")
-  - [ ] Pick a show → tick sets → Rate sets → per-set stars and notes
-  - [ ] Rating (half stars), ♥, review, tags, went with, photos, ticket → Save entry → lands on the entry
-  - [ ] A future date → "Add to Going"
-  - [ ] A show already in your diary shows the notice with a link to it
-- [ ] `/add?mode=manual`: name, type chips, dates (end date only for festivals), venue, city, artists; Continue stays disabled until name, date and city are filled
+- [ ] Log a show (Home, Diary, Stats, or `/add`): the dialog opens over the page
+  - [ ] Only artist, date (defaults to today) and city: saves; no venue shown; city counts on Home
+  - [ ] Artist suggestions: your artists first; arrow keys + Enter pick; Escape closes the list, then the dialog
+  - [ ] With Spotify keys: Spotify suggestions with photos and "Artist suggestions from Spotify"; without keys or when Spotify fails, typing a name still works
+  - [ ] Festival: tick "It was a festival", festival names suggested, add artists you saw (optional), last day
+  - [ ] Venue (optional), rating, More details: review, favourite song and moment, went with, ticket, photos
+  - [ ] A future date with Attended shows an error; Going saves it to Coming up
+  - [ ] Stats with a venue-less show: shows, artists, cities and countries count it; venues don't
 - [ ] `/janedoe`: profile. Stats strip, tabs, top four, recent, reviews, lists, Edit profile, Share
 - [ ] `/janedoe/diary`: rows by month, grid view, every filter, sort by rating, Clear, ↻ repeat counts
 - [ ] `/janedoe/entry/a-e19`: entry

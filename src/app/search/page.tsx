@@ -144,14 +144,14 @@ function Search() {
               {tab === "Shows" &&
                 results.events.map(({ ev, entry }) =>
                   entry ? (
-                    <ShowRow key={ev.event.id} entry={entry} href={`/${u}/entry/${entry.attendance.id}`} meta={`In your diary · ${monoDate(ev.event.startDate)} · ${ev.venue.name}`} />
+                    <ShowRow key={ev.event.id} entry={entry} href={`/${u}/entry/${entry.attendance.id}`} meta={`In your diary · ${monoDate(ev.event.startDate)} · ${ev.venue?.name ?? ev.place.city}`} />
                   ) : (
                     <Link key={ev.event.id} href={`/show/${ev.event.id}`} className="ps-show-row no-day">
-                      <Cover title={ev.event.name} date={ev.event.startDate} city={ev.venue.city} size="xs" />
+                      <Cover title={ev.event.name} date={ev.event.startDate} city={ev.place.city} size="xs" />
                       <div className="ps-row-copy">
                         <strong>{ev.event.name}</strong>
                         <span>
-                          {monoDate(ev.event.startDate)} · {ev.venue.name}, {ev.venue.city}
+                          {monoDate(ev.event.startDate)} · {[ev.venue?.name, ev.place.city].filter(Boolean).join(", ")}
                         </span>
                       </div>
                     </Link>

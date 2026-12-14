@@ -7,7 +7,7 @@
  * too few shows) the figure is left out rather than guessed.
  */
 import { findPlace } from "./geo";
-import { getEntries } from "./selectors";
+import { getEntries, hasCountry, located } from "./selectors";
 import type { Artist, Entry, EventType, Genre, Library, Venue } from "./types";
 import { parseDate, yearOf } from "./util";
 
@@ -156,31 +156,38 @@ function computeFacts(lib: Library, scope: Scope): Facts {
 
   // Places
   const cityMap = new Map<string, CityFact>();
+  // Each show's city comes from its venue or, when it has none, from the show itself.
   for (const e of entries) {
-    const k = `${e.venue.city.toLowerCase()}|${e.venue.countryCode}`;
+    const p = e.place;
+    if (!p.city) continue;
+    const k = `${p.city.trim().toLowerCase()}|${p.countryCode}`;
     const c = cityMap.get(k);
-    if (c) c.count++;
-    else cityMap.set(k, { city: e.venue.city, country: e.venue.country, code: e.venue.countryCode, lat: e.venue.lat, lng: e.venue.lng, count: 1 });
+    if (c) {
+      c.count++;
+      if (!located(c) && located(p)) Object.assign(c, { lat: p.lat, lng: p.lng });
+    } else cityMap.set(k, { city: p.city, country: p.country, code: p.countryCode, lat: p.lat, lng: p.lng, count: 1 });
   }
   const cities = [...cityMap.values()].sort((a, b) => b.count - a.count || a.city.localeCompare(b.city));
   const countryMap = new Map<string, { name: string; code: string; count: number }>();
   for (const e of entries) {
-    const c = countryMap.get(e.venue.countryCode);
+    if (!hasCountry(e.place)) continue;
+    const c = countryMap.get(e.place.countryCode);
     if (c) c.count++;
-    else countryMap.set(e.venue.countryCode, { name: e.venue.country, code: e.venue.countryCode, count: 1 });
+    else countryMap.set(e.place.countryCode, { name: e.place.country, code: e.place.countryCode, count: 1 });
   }
   const countries = [...countryMap.values()].sort((a, b) => b.count - a.count);
 
   // Home: the profile's home city, or else the city you've been to most
   const homeName = lib.user.homeCity?.trim().toLowerCase();
-  const homeVenue = homeName ? lib.venues.find((v) => v.city.toLowerCase() === homeName) : undefined;
+  const homeVenue = homeName ? all.map((e) => e.place).find((p) => p.city.toLowerCase() === homeName && located(p)) : undefined;
   const homePlace = homeName && !homeVenue ? findPlace(homeName) : undefined;
   const allCityCounts = new Map<string, { city: string; lat: number; lng: number; n: number }>();
   for (const e of all) {
-    const k = e.venue.city.toLowerCase();
+    if (!e.place.city || !located(e.place)) continue;
+    const k = e.place.city.toLowerCase();
     const c = allCityCounts.get(k);
     if (c) c.n++;
-    else allCityCounts.set(k, { city: e.venue.city, lat: e.venue.lat, lng: e.venue.lng, n: 1 });
+    else allCityCounts.set(k, { city: e.place.city, lat: e.place.lat, lng: e.place.lng, n: 1 });
   }
   const mostVisited = [...allCityCounts.values()].sort((a, b) => b.n - a.n)[0];
   const home = homeVenue
@@ -190,18 +197,19 @@ function computeFacts(lib: Library, scope: Scope): Facts {
       : mostVisited
         ? { city: mostVisited.city, lat: mostVisited.lat, lng: mostVisited.lng, fromProfile: false }
         : null;
-  const awayShows = home ? entries.filter((e) => e.venue.city.toLowerCase() !== home.city.toLowerCase()).length : 0;
+  const awayShows = home ? entries.filter((e) => e.place.city && e.place.city.toLowerCase() !== home.city.toLowerCase()).length : 0;
   let farthest: Facts["farthest"] = null;
   if (home)
     for (const e of entries) {
-      if (e.venue.city.toLowerCase() === home.city.toLowerCase() || (!e.venue.lat && !e.venue.lng)) continue;
-      const d = km(home, e.venue);
+      if (e.place.city.toLowerCase() === home.city.toLowerCase() || !located(e.place)) continue;
+      const d = km(home, e.place);
       if (!farthest || d > farthest.km) farthest = { entry: e, km: Math.round(d) };
     }
 
-  // Venues
+  // Venues: only shows logged with one
   const venueMap = new Map<string, { venue: Venue; count: number }>();
   for (const e of entries) {
+    if (!e.venue) continue;
     const v = venueMap.get(e.venue.id);
     if (v) v.count++;
     else venueMap.set(e.venue.id, { venue: e.venue, count: 1 });
@@ -256,7 +264,8 @@ function computeFacts(lib: Library, scope: Scope): Facts {
   for (const e of entries) typeCounts[e.event.type]++;
   const festivals = entries.filter((e) => e.event.type === "festival");
 
-  const withCapacity = entries.filter((e) => typeof e.venue.capacity === "number" && e.venue.capacity > 0);
+  // Room size is unknown for shows without a venue, so they never count as small or large.
+  const withCapacity = entries.filter((e): e is Entry & { venue: Venue } => typeof e.venue?.capacity === "number" && e.venue.capacity > 0);
   const small = withCapacity.filter((e) => e.venue.capacity! <= SMALL_ROOM);
 
   const friendCounts = new Map<string, { name: string; count: number }>();
@@ -400,7 +409,7 @@ function explain(key: ArchetypeKey, f: Facts, homeLabel: string): string {
   const top = f.artists[0];
   switch (key) {
     case "nomad": {
-      const far = f.farthest ? ` The furthest you’ve gone: ${f.farthest.entry.venue.city}, about ${f.farthest.km.toLocaleString("en-GB")} km from ${f.home?.city}.` : "";
+      const far = f.farthest ? ` The furthest you’ve gone: ${f.farthest.entry.place.city}, about ${f.farthest.km.toLocaleString("en-GB")} km from ${f.home?.city}.` : "";
       return `You’ve followed live music to ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}. ${f.awayShows} of your ${plural(f.shows, "show")} were away from ${homeLabel}.${far}`;
     }
     case "loyalist": {

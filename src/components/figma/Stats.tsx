@@ -7,7 +7,8 @@ import { getFacts, musicDna, showYears, type Dna, type Facts, type Scope } from 
 import type { Entry, Library } from "@/lib/types";
 import { MONTHS_LONG } from "@/lib/util";
 import { toShow } from "./adapt";
-import { LogButton, ShowCard, Stars, format, toDate, type Show } from "./kit";
+import { LogShowButton } from "./LogShow";
+import { ShowCard, Stars, format, toDate, type Show } from "./kit";
 import { ARCHETYPE_LOOK, EMPTY_CELL, Kicker, LOOKS, Motif, RAMP, SERIES, SERIES_OTHER, SrTable, lookStyle, rise, useTip, type Look } from "./StatsKit";
 import { SubNav } from "./SubNav";
 import Wrapped from "./Wrapped";
@@ -27,7 +28,6 @@ const display = "font-heavy font-extrabold tracking-[-.05em]";
 
 export default function Stats({ lib, owner, u, scope }: { lib: Library; owner: boolean; u: string; scope: Scope }) {
   const sp = useSearchParams();
-  const router = useRouter();
   const section: Section = SECTIONS.find((s) => s.key === sp.get("section"))?.key ?? "dna";
   const years = useMemo(() => showYears(lib), [lib]);
   const q = (s: Section) => (s === "dna" ? "" : `?section=${s}`);
@@ -40,7 +40,7 @@ export default function Stats({ lib, owner, u, scope }: { lib: Library; owner: b
           <h1 className="font-heavy text-[35px] leading-[1.15] font-extrabold tracking-[-.04em] lg:text-[43px]">Stats</h1>
           <p className="mt-1 text-[13px] text-muted">From the shows in your diary. Nothing from streaming.</p>
         </div>
-        {owner && <LogButton onClick={() => router.push("/add")} />}
+        {owner && <LogShowButton />}
       </header>
       <SubNav label="Stats sections" active={SECTIONS.find((s) => s.key === section)!.label}
         items={SECTIONS.map((s) => ({ label: s.label, href: `${base}${scope === "all" || s.key === "wrapped" ? "" : `/${scope}`}${q(s.key)}` }))} />
@@ -64,13 +64,12 @@ export default function Stats({ lib, owner, u, scope }: { lib: Library; owner: b
 }
 
 function Empty({ title, body, owner }: { title: string; body: string; owner?: boolean }) {
-  const router = useRouter();
   return (
     <div className={`${card} grid min-h-[260px] place-items-center bg-panel text-center`}>
       <div className="max-w-[420px]">
         <h2 className={`${display} text-[28px]`}>{title}</h2>
         <p className="mt-2 text-[14px] text-muted">{body}</p>
-        {owner && <div className="mt-5 flex justify-center"><LogButton onClick={() => router.push("/add")} /></div>}
+        {owner && <div className="mt-5 flex justify-center"><LogShowButton /></div>}
       </div>
     </div>
   );
@@ -206,13 +205,13 @@ function Distinctive({ f, scope }: { f: Facts; scope: Scope }) {
   const cards: { look: Look; k: string; big: string; title: string; sub: string }[] = [];
   if (f.topArtist) {
     const total = scope === "all" ? f.topArtist.count : f.topArtist.total;
-    cards.push({ look: LOOKS.ice, k: "Your constant", big: `${total}×`, title: f.topArtist.artist.name, sub: `First seen ${day(f.topArtist.first.event.startDate)} at ${f.topArtist.first.venue.name}` });
+    cards.push({ look: LOOKS.ice, k: "Your constant", big: `${total}×`, title: f.topArtist.artist.name, sub: `First seen ${day(f.topArtist.first.event.startDate)} ${f.topArtist.first.venue ? `at ${f.topArtist.first.venue.name}` : f.topArtist.first.place.city ? `in ${f.topArtist.first.place.city}` : ""}`.trim() });
   }
-  if (f.farthest && f.home) cards.push({ look: LOOKS.blue, k: "Furthest from home", big: `${n(f.farthest.km)} km`, title: f.farthest.entry.venue.city, sub: `${f.farthest.entry.event.name} · straight-line distance from ${f.home.city}` });
+  if (f.farthest && f.home) cards.push({ look: LOOKS.blue, k: "Furthest from home", big: `${n(f.farthest.km)} km`, title: f.farthest.entry.place.city, sub: `${f.farthest.entry.event.name} · straight-line distance from ${f.home.city}` });
   const biggest = [...f.entries].sort((a, b) => b.performances.length - a.performances.length)[0];
   if (biggest && biggest.performances.length >= 3) cards.push({ look: LOOKS.peach, k: "Biggest day out", big: `${biggest.performances.length} sets`, title: biggest.event.name, sub: day(biggest.event.startDate) });
   const first = f.entries[0];
-  if (first) cards.push({ look: LOOKS.lime, k: scope === "all" ? "Where it started" : `First show of ${scope}`, big: day(first.event.startDate, false), title: first.artists[0]?.name ?? first.event.name, sub: `${first.venue.name}, ${first.venue.city}${scope === "all" ? ` · ${first.event.startDate.slice(0, 4)}` : ""}` });
+  if (first) cards.push({ look: LOOKS.lime, k: scope === "all" ? "Where it started" : `First show of ${scope}`, big: day(first.event.startDate, false), title: first.artists[0]?.name ?? first.event.name, sub: `${[first.venue?.name, first.place.city].filter(Boolean).join(", ")}${scope === "all" ? ` · ${first.event.startDate.slice(0, 4)}` : ""}` });
   if (f.topCompanion && cards.length < 4) cards.push({ look: LOOKS.sky, k: "Best company", big: `${f.topCompanion.count}`, title: f.topCompanion.name, sub: "shows together" });
   if (!cards.length) return null;
   return (
@@ -235,6 +234,7 @@ function Numbers({ lib, scope, u }: { lib: Library; scope: Scope; u: string }) {
   const f = useMemo(() => getFacts(lib, scope), [lib, scope]);
   if (!f.shows) return <Empty title={scope === "all" ? "No shows yet" : `No shows in ${scope}`} body="Numbers fill in as you log shows." />;
   const label = scope === "all" ? "All time" : String(scope);
+  const venueCount = new Set(f.entries.flatMap((e) => (e.venue ? [e.venue.id] : []))).size;
   let i = 0;
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
@@ -258,9 +258,9 @@ function Numbers({ lib, scope, u }: { lib: Library; scope: Scope; u: string }) {
       {!f.topVenue && (
         <article className={`${card} flex min-h-[200px] flex-col`} style={{ ...lookStyle(LOOKS.blush), ...rise(i++) }}>
           <Kicker>Venues</Kicker>
-          <strong className={`${display} mt-3 text-[56px] leading-none`}>{new Set(f.entries.map((e) => e.venue.id)).size}</strong>
-          <span className="mt-auto pt-4 font-strong text-[16px] leading-tight font-bold">{f.shows === 1 ? "One room" : "A different room every time"}</span>
-          <span className="mt-1 text-[12px]" style={{ color: LOOKS.blush.soft }}>No venue twice{scope === "all" ? "" : ` in ${scope}`}</span>
+          <strong className={`${display} mt-3 text-[56px] leading-none`}>{venueCount}</strong>
+          <span className="mt-auto pt-4 font-strong text-[16px] leading-tight font-bold">{venueCount === 0 ? "None logged yet" : venueCount === 1 ? "One room" : "A different room every time"}</span>
+          <span className="mt-1 text-[12px]" style={{ color: LOOKS.blush.soft }}>{venueCount === 0 ? "Venues are optional. Add one to a show to see it here." : `No venue twice${scope === "all" ? "" : ` in ${scope}`}`}</span>
         </article>
       )}
       {f.topVenue && (

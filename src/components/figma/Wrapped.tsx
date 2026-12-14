@@ -259,7 +259,7 @@ function useSlides(lib: Library, u: string, w: WrappedYear, reduced: boolean, re
           </li>
         ))}
       </ul>
-      {f.farthest && f.home && <p className="mt-5 text-[14px]" style={{ ...r(9), color: LOOKS.ice.soft }}>Furthest from home: {f.farthest.entry.venue.city}, about {n(f.farthest.km)} km from {f.home.city}.</p>}
+      {f.farthest && f.home && <p className="mt-5 text-[14px]" style={{ ...r(9), color: LOOKS.ice.soft }}>Furthest from home: {f.farthest.entry.place.city}, about {n(f.farthest.km)} km from {f.home.city}.</p>}
     </>,
   });
 

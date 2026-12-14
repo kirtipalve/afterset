@@ -1,25 +1,29 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { findPlace } from "./geo";
+import { resolvePlace } from "./geo";
 import { LocalLibraryProvider } from "./providers/local";
 import { getSupabase, SupabaseLibraryProvider, supabaseConfigured } from "./providers/supabase";
 import type { CatalogEvent, LibraryProvider } from "./providers/types";
 import { buildSeedLibrary, emptyLibrary } from "./seed";
-import type { Artist, Attendance, AttendanceStatus, BucketListItem, EventType, Friend, Genre, Library, Review, SetNote, ShowList, Venue } from "./types";
+import { getEntries, getPlanned } from "./selectors";
+import type { Artist, Attendance, AttendanceStatus, BucketListItem, EventType, Friend, Genre, Library, MusicEvent, Review, SetNote, ShowList, Venue } from "./types";
 import { hashHue, slugify, todayISO, uid } from "./util";
 
 export interface LogInput {
   status: AttendanceStatus;
   catalogEvent?: CatalogEvent;
   manual?: {
+    /** The festival's name, or the artist's for a single show. */
     name: string;
     type: EventType;
     date: string;
     endDate?: string;
-    venueName: string;
+    /** Optional. Without it the show is stored with just its city. */
+    venueName?: string;
     city: string;
-    artistNames: string[];
+    /** Artists seen. Optional for festivals. */
+    artists: ArtistPick[];
     genre?: Genre;
   };
   /** For catalogue events: which artists on the lineup the user saw. */
@@ -35,6 +39,15 @@ export interface LogInput {
   friendIds: string[];
   newFriendNames: string[];
   photos: string[];
+}
+
+/** An artist chosen in the log form: typed by hand, or picked from search. */
+export interface ArtistPick {
+  name: string;
+  /** Library artist id, when picked from the person's own artists. */
+  id?: string;
+  spotifyId?: string;
+  imageUrl?: string;
 }
 
 export interface Toast {
@@ -88,7 +101,8 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-const GENERIC_GENRE: Genre = "Indie Electronic";
+/** Genre for artists added by hand. "Other" keeps them out of genre stats rather than guessing. */
+const GENERIC_GENRE: Genre = "Other";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   // The first render uses the fixed seed, so server and client HTML match. Saved data is loaded after mount.
@@ -218,6 +232,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return [{ ...l, friends: [...l.friends, f] }, f.id];
   };
 
+  /** Finds the artist in the library (by Spotify id, then name) or adds it. */
+  const ensureArtist = (l: Library, pick: ArtistPick, genre?: Genre): [Library, Artist] => {
+    const name = pick.name.trim();
+    const found =
+      (pick.id && l.artists.find((a) => a.id === pick.id)) ||
+      (pick.spotifyId && l.artists.find((a) => a.externalIds?.spotify === pick.spotifyId)) ||
+      l.artists.find((a) => a.name.toLowerCase() === name.toLowerCase());
+    if (found) {
+      // Fill in Spotify details the first time we learn them; never overwrite what's there.
+      if (pick.spotifyId && !found.externalIds?.spotify) {
+        const updated: Artist = { ...found, externalIds: { ...found.externalIds, spotify: pick.spotifyId }, imageUrl: found.imageUrl ?? pick.imageUrl };
+        return [{ ...l, artists: l.artists.map((a) => (a.id === found.id ? updated : a)) }, updated];
+      }
+      return [l, found];
+    }
+    const artist: Artist = {
+      id: `${slugify(name) || "artist"}-${uid("x").slice(-4)}`,
+      name,
+      genre: genre ?? GENERIC_GENRE,
+      hue: hashHue(name),
+      ...(pick.imageUrl ? { imageUrl: pick.imageUrl } : {}),
+      ...(pick.spotifyId ? { externalIds: { spotify: pick.spotifyId } } : {}),
+    };
+    return [{ ...l, artists: [...l.artists, artist] }, artist];
+  };
+
   const logExperience = useCallback(
     async (input: LogInput) => {
       // Work out the attendance id before the state update, so it can be returned right away
@@ -233,7 +273,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const c = input.catalogEvent;
           eventId = c.event.id;
           const has = <T extends { id: string }>(arr: T[], id: string) => arr.some((x) => x.id === id);
-          if (!has(l.venues, c.venue.id)) l.venues = [...l.venues, c.venue];
+          if (c.venue && !has(l.venues, c.venue.id)) l.venues = [...l.venues, c.venue];
           if (!has(l.events, c.event.id)) l.events = [...l.events, c.event];
           const newArtists = c.artists.filter((a) => !has(l.artists, a.id));
           if (newArtists.length) l.artists = [...l.artists, ...newArtists];
@@ -243,33 +283,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           performanceIds = c.performances.filter((p) => seen.has(p.artistId)).map((p) => p.id);
         } else if (input.manual) {
           const m = input.manual;
-          const place = findPlace(m.city);
-          // Venue: reuse one with the same name and city if it exists
-          let venue = l.venues.find((v) => v.name.toLowerCase() === m.venueName.trim().toLowerCase() && v.city.toLowerCase() === m.city.trim().toLowerCase());
-          if (!venue) {
-            const jitter = () => (Math.random() - 0.5) * 0.04;
-            venue = {
-              id: uid("v"),
-              name: m.venueName.trim() || "Somewhere special",
-              city: place?.city ?? (m.city.trim() || "Unknown city"),
-              country: place?.country ?? "Unknown",
-              countryCode: place?.countryCode ?? "XX",
-              lat: (place?.lat ?? 0) + jitter(),
-              lng: (place?.lng ?? 0) + jitter(),
-            } satisfies Venue;
-            l.venues = [...l.venues, venue];
+          const place = resolvePlace(m.city, getEntries(l0).concat(getPlanned(l0)).map((e) => e.place));
+          // A venue only when one was given. Reuse one with the same name in the same city.
+          const venueName = m.venueName?.trim();
+          let venue: Venue | undefined;
+          if (venueName) {
+            venue = l.venues.find((v) => v.name.toLowerCase() === venueName.toLowerCase() && v.city.toLowerCase() === place.city.toLowerCase());
+            if (!venue) {
+              const jitter = () => (place.lat || place.lng ? (Math.random() - 0.5) * 0.04 : 0);
+              venue = { id: uid("v"), name: venueName, ...place, lat: place.lat + jitter(), lng: place.lng + jitter() } satisfies Venue;
+              l.venues = [...l.venues, venue];
+            }
           }
+          // Always a new event of the person's own: never matched to someone else's show by artist and city.
           eventId = uid("e");
-          l.events = [...l.events, { id: eventId, name: m.name.trim(), type: m.type, venueId: venue.id, startDate: m.date, endDate: m.endDate || undefined, hue: hashHue(m.name + m.date), source: "manual" }];
-          const perfs = m.artistNames
-            .map((n) => n.trim())
-            .filter(Boolean)
-            .map((name, i) => {
-              let artist = l.artists.find((a) => a.name.toLowerCase() === name.toLowerCase());
-              if (!artist) {
-                artist = { id: `${slugify(name)}-${uid("x").slice(-4)}`, name, genre: m.genre ?? GENERIC_GENRE, hue: hashHue(name) } satisfies Artist;
-                l.artists = [...l.artists, artist];
-              }
+          const event: MusicEvent = {
+            id: eventId,
+            name: m.name.trim(),
+            type: m.type,
+            ...(venue ? { venueId: venue.id } : { place }),
+            startDate: m.date,
+            endDate: m.endDate || undefined,
+            hue: hashHue(m.name + m.date),
+            source: "manual",
+          };
+          l.events = [...l.events, event];
+          const seen = new Set<string>();
+          const perfs = m.artists
+            .map((a) => ({ ...a, name: a.name.trim() }))
+            .filter((a) => a.name && !seen.has(a.name.toLowerCase()) && seen.add(a.name.toLowerCase()))
+            .map((pick, i) => {
+              const [nl, artist] = ensureArtist(l, pick, m.genre);
+              l = nl;
               return { id: uid("p"), eventId, artistId: artist.id, isHeadliner: i === 0 || m.type !== "festival" };
             });
           l.performances = [...l.performances, ...perfs];

@@ -60,7 +60,7 @@ function ListView({ lib, list, owner, u }: { lib: Library; list: ShowList; owner
                 <div>
                   <strong>{e!.event.name}</strong>
                   <p>
-                    {e!.venue.name} · {monoDate(e!.event.startDate)}
+                    {e!.venue?.name ?? e!.place.city} · {monoDate(e!.event.startDate)}
                   </p>
                   {(note || e!.review?.body) && <small>{note ?? e!.review?.body}</small>}
                 </div>
@@ -84,7 +84,7 @@ function ListEditor({ lib, u, list, onDone }: { lib: Library; u: string; list?: 
   const [items, setItems] = useState(list?.items ?? (sp.get("add") ? [{ attendanceId: sp.get("add")! }] : []));
   const [q, setQ] = useState("");
   const all = getEntries(lib);
-  const matches = q.trim().length > 1 ? all.filter((e) => !items.some((i) => i.attendanceId === e.attendance.id) && `${e.event.name} ${e.venue.name} ${e.venue.city} ${e.artists.map((a) => a.name).join(" ")}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
+  const matches = q.trim().length > 1 ? all.filter((e) => !items.some((i) => i.attendanceId === e.attendance.id) && `${e.event.name} ${e.venue?.name ?? ""} ${e.place.city} ${e.artists.map((a) => a.name).join(" ")}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
   const move = (i: number, d: number) => {
     const j = i + d;
     if (j < 0 || j >= items.length) return;
@@ -146,7 +146,7 @@ function ListEditor({ lib, u, list, onDone }: { lib: Library; u: string; list?: 
                 <span>
                   <strong>{e.event.name}</strong>
                   <small>
-                    {monoDate(e.event.startDate)} · {e.venue.city}
+                    {monoDate(e.event.startDate)} · {e.place.city}
                   </small>
                 </span>
                 <i>ADD</i>
