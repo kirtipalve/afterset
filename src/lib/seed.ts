@@ -16,8 +16,8 @@ import type {
 } from "./types";
 import { hashHue } from "./util";
 
-export const LIBRARY_VERSION = 4;
-export const DEMO_USERNAME = "noor";
+export const LIBRARY_VERSION = 5;
+export const DEMO_USERNAME = "janedoe";
 
 /* ---------------------------------------------------------------- artists */
 
@@ -339,7 +339,7 @@ export function buildSeedLibrary(): Library {
     user: {
       id: "u-demo",
       username: DEMO_USERNAME,
-      displayName: "Noor Vance",
+      displayName: "Jane Doe",
       bio: "Chasing basslines across time zones. Will cry at a sunset set. Brooklyn based, Ibiza minded.",
       homeCity: "New York",
       pronouns: "she/her",

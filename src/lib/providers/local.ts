@@ -52,7 +52,8 @@ function migrate(old: Library): Library {
   };
   return {
     ...fresh,
-    user: old.user ? { ...old.user, username: old.user.username === "nightshift" ? fresh.user.username : old.user.username, isPublic: old.user.isPublic ?? true, onboarded: old.user.onboarded ?? true } : fresh.user,
+    // Earlier sample personas (@nightshift, @noor) become the current one; anyone else keeps their profile
+    user: old.user && !["nightshift", "noor"].includes(old.user.username) ? { ...old.user, isPublic: old.user.isPublic ?? true, onboarded: old.user.onboarded ?? true } : fresh.user,
     artists: merge(fresh.artists, old.artists),
     venues: merge(fresh.venues, old.venues),
     events: merge(fresh.events, old.events?.filter((e) => manual.has(e.id))),

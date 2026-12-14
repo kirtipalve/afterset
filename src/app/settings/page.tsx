@@ -233,7 +233,7 @@ function Settings() {
                 </div>
                 <p>
                   <strong>Sample diary</strong>
-                  <span>Noor’s 32 shows, for trying things out</span>
+                  <span>Jane’s 32 shows, for trying things out</span>
                 </p>
                 <button
                   type="button"

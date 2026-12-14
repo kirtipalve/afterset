@@ -30,7 +30,7 @@ function useReveal() {
 }
 
 export default function Home() {
-  const { lib, updateAttendance, toast } = useStore();
+  const { lib, updateAttendance, toast, demo, signOut } = useStore();
   const router = useRouter();
   const reveal = useReveal();
   const today = todayISO();
@@ -78,7 +78,14 @@ export default function Home() {
           <time data-reveal-motion={rid("1254")} dateTime={isoDay(now)} className="block font-strong text-[11px] font-bold tracking-[.77px] text-ice uppercase">{format(now, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</time>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:mt-4 lg:mt-1 lg:items-start">
             <h1 data-reveal-motion={rid("1255")} className="min-w-0 font-heavy text-[clamp(30px,11vw,43px)] leading-[1.1] font-extrabold tracking-[-.05em] break-words sm:text-[55px] lg:text-[64px] lg:leading-[1.3]">Hey, {name}.</h1>
-            <LogButton onClick={log} revealId={rid("1256")} />
+            {demo ? <div data-reveal-motion={rid("1256")} className="flex flex-col items-end gap-1.5">
+              <LogButton onClick={log} />
+              {/* Only in the sample diary: a quiet way out, under the Figma header's button */}
+              <button type="button" onClick={async () => { await signOut(); router.replace("/"); }}
+                className="-my-2.5 inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-strong text-[11px] font-bold tracking-[.4px] text-muted hover:text-ink">
+                <span className="rounded-full bg-[#ffffff14] px-2 py-0.5 text-[10px] tracking-[.7px] text-ice">DEMO</span>Leave demo
+              </button>
+            </div> : <LogButton onClick={log} revealId={rid("1256")} />}
           </div>
           <div className="mt-4 sm:mt-2 lg:mt-0"><Metrics metrics={metrics} revealId={rid("1257")} /></div>
           <Orbit reveal={reveal} />

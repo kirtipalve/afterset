@@ -14,7 +14,7 @@ npm install
 npm run dev          # http://localhost:3000 (use -p 3001 if 3000 is taken)
 ```
 
-Without Supabase the app runs in **local mode**: "Continue with Google" signs you in on this browser, and the diary is saved in localStorage. It starts with a sample diary for `@noor` (32 shows). Settings → Import can reload the sample; Settings → Delete account clears it.
+Without Supabase the app runs in **local mode**: "Continue with Google" signs you in on this browser, and the diary is saved in localStorage. It starts with a sample diary for `@janedoe` (32 shows). Settings → Import can reload the sample; Settings → Delete account clears it.
 
 Requires Node 18.18 or newer.
 
