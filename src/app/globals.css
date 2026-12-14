@@ -917,6 +917,21 @@ a:hover > .ps-cover, a:focus-visible > .ps-cover { transform: scale(1.02); }
 }
 @media(prefers-reduced-motion:reduce) { .ambient::before,.rise > * { animation:none!important; } }
 
+/* ---- Stats: Music DNA and Wrapped cards (gradient from the personality colours) */
+.stats-stack > .dna-card, .dna-card { position: relative; overflow: hidden; border: 0; border-radius: 14px; padding: 28px clamp(20px, 4vw, 36px); background: linear-gradient(135deg, color-mix(in srgb, var(--dna-a) 38%, var(--surface)), color-mix(in srgb, var(--dna-b) 30%, var(--surface)) 70%, var(--surface)); }
+.dna-card > span { font: 700 10px var(--sans); letter-spacing: .12em; color: var(--accent); }
+.dna-card h2 { margin: 10px 0 6px; font: 800 clamp(28px, 4vw, 40px)/1.1 var(--sans); letter-spacing: -.04em; }
+.dna-card p { max-width: 620px; margin: 0 0 8px; color: var(--secondary); font-size: 14px; line-height: 1.55; }
+.dna-card .dna-tagline { color: var(--text); font-weight: 700; font-size: 16px; }
+.dna-card ul { margin: 16px 0 22px; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; }
+.dna-card ul li::before { content: "● "; color: var(--accent); font-size: 9px; vertical-align: 2px; }
+
+.identity-line { margin: 0 0 12px; color: var(--secondary); font-size: 14px; }
+.identity-line strong { color: var(--text); }
+
+.settings-block + .settings-block { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--divider); }
+.settings-block > h3 { margin: 0 0 16px; font-size: 15px; font-weight: 700; }
+
 /* toasts sit above the phone navigation */
 @media (max-width: 639px) { body:has(.figma-nav) .toast-stack { bottom: 84px; } }
 } /* end @layer legacy */

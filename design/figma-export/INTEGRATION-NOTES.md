@@ -36,13 +36,34 @@ This folder holds a reference copy of the approved Figma Make export: `src/App.t
 - **Diary filters:** kept in the URL, so `?tag=` links still work.
   - Added to the export's filter dialog: Type, Tag and Sort, from the old Diary.
 
+## Navigation
+
+- **Sidebar:** Home, Diary, Stats, Settings and Profile, in the export's arrangement: Settings and Profile are pinned to the bottom. Phones show no Settings, as in the export. It is still reachable through Profile → Edit profile.
+- **No longer in the navigation:** Search, Log a show and the old profile tabs (Reviews, Lists, Want to see). Every route still works:
+  - **Lists:** Diary → Lists → "Manage lists" (`/[username]/lists`), and Profile → Lists.
+  - **Want to see:** Diary → Want to see → "Artists you want to see" (`/[username]/want-to-see`).
+  - **Reviews:** Profile → Recent reviews → All reviews (`/[username]/reviews`).
+  - Each of these pages links back to its Diary tab.
+- **Diary tabs:** can be linked to with `?tab=favourites|lists|want-to-see`.
+- **Logging (`/add`, including event search):** opened from Log a show on Home and Diary.
+- **Stats:** Music DNA (the default), By the Numbers, and Wrapped (`?section=numbers|wrapped`). Wrapped always covers one year.
+- **Profile:** personal information, music identity, highlights (the pinned four), recent shows with Open diary, reviews and lists.
+- **Settings:**
+  - Account: profile details, sign-in, delete account.
+  - Privacy: public profile, data export.
+  - Preferences: import and the sample diary.
+  - Old `?tab=Profile|Account|Privacy|Import|Export|Delete account` links still open the right group.
+
+## Ambient sound
+
+- **The loop:** `public/audio/ambient.mp3` is a 72-second cut (57:00–58:12) from the full mix: a breakdown with no kick, easing into a softer groove. It has a 2.5 s fade-in and a 3 s fade-out so it loops cleanly. 128 kbps, 1.1 MB.
+- **The full mix (93 MB):** kept locally in `audio-source/`, which git ignores.
+
 ## Known gaps
 
-- **Ambient sound:** the toggle plays `/audio/ambient.mp3`, which is not in the repo yet. Until it is added, pressing it shows "Audio is unavailable."
-- **No artwork:** shows without artwork show a plain panel. In grids, the title is shown where the export showed "Artwork unavailable".
-- **Not in the export:** the show page, logging (`/add`), stats, profile, settings, search and onboarding (`/welcome`). They keep their existing layout, restyled to the Figma colours and font.
-- **Navigation:** the bar has no Search entry. On phones it has no Settings entry, as in the export.
+- **Interim artwork:** shows without real artwork borrow the Figma frame photographs, with their title colours (`src/lib/placeholderArt.ts`; set `USE_FIGMA_PLACEHOLDER_ART` to false to turn this off). Real covers, posters and photos always take precedence.
+- **Not in the export:** the show page, logging (`/add`), stats, profile, settings, search and onboarding (`/welcome`). They keep their existing layout, restyled to the Figma colours and font. Music DNA and Wrapped are built from existing data and components until there are Figma frames for them.
 - **Phone Diary toolbar:** it now wraps onto its own line under 640px. The export overflowed sideways by 97px at 390px wide.
 - **Half stars:** shown as `½`. The export only had whole stars.
 - **Sound on Home:** placed at the end of Home. The export has no Home sound control, so this placement was a judgement call.
-- **Landing archive:** shows the export's stock concert photos and artist names unchanged. It is decorative.
+- **Landing archive:** shows the export's concert photos and artist names unchanged. The owner has confirmed the rights to the photos.

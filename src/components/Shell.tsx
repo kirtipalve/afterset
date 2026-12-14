@@ -131,15 +131,3 @@ export function NotFoundBlock({ title = "This show isn’t on the lineup.", body
     </div>
   );
 }
-
-/** Tabs shared by every /[username] page. */
-export function profileTabs(username: string) {
-  return [
-    { label: "Profile", href: `/${username}` },
-    { label: "Diary", href: `/${username}/diary` },
-    { label: "Reviews", href: `/${username}/reviews` },
-    { label: "Lists", href: `/${username}/lists` },
-    { label: "Want to see", href: `/${username}/want-to-see` },
-    { label: "Stats", href: `/${username}/stats` },
-  ];
-}

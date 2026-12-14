@@ -11,8 +11,23 @@ import { useUsername } from "@/lib/useUsername";
 import { EVENT_TYPE_LABEL, type Library } from "@/lib/types";
 import { cn, fileToDataUrl } from "@/lib/util";
 
-const TABS = ["Profile", "Account", "Privacy", "Import", "Export", "Delete account"] as const;
-type Tab = (typeof TABS)[number];
+/** Settings has three groups; each shows the existing panels that belong to it. */
+const GROUPS = {
+  Account: ["Profile", "Account", "Delete account"],
+  Privacy: ["Privacy", "Export"],
+  Preferences: ["Import"],
+} as const;
+type Group = keyof typeof GROUPS;
+type Panel = (typeof GROUPS)[Group][number];
+const PANEL_TITLE: Record<Panel, string> = { Profile: "Profile details", Account: "Sign-in", "Delete account": "Delete account", Privacy: "Public profile", Export: "Your data", Import: "Import and sample diary" };
+/** Accepts the new group names and the old ?tab= panel names, so existing links keep working. */
+function groupFor(param: string | null): Group {
+  const p = (param ?? "").toLowerCase();
+  for (const [g, panels] of Object.entries(GROUPS) as [Group, readonly string[]][]) {
+    if (g.toLowerCase() === p || panels.some((x) => x.toLowerCase() === p)) return g;
+  }
+  return "Account";
+}
 
 export default function Page() {
   return (
@@ -64,8 +79,9 @@ function Settings() {
   const { lib } = store;
   const router = useRouter();
   const sp = useSearchParams();
-  const tab: Tab = (TABS as readonly string[]).includes(sp.get("tab") ?? "") ? (sp.get("tab") as Tab) : "Profile";
-  const go = (t: Tab) => router.replace(`/settings${t === "Profile" ? "" : `?tab=${encodeURIComponent(t)}`}`, { scroll: false });
+  const tab = groupFor(sp.get("tab"));
+  const show = (panel: Panel) => (GROUPS[tab] as readonly Panel[]).includes(panel);
+  const go = (t: Group) => router.replace(`/settings${t === "Account" ? "" : `?tab=${t.toLowerCase()}`}`, { scroll: false });
 
   const [name, setName] = useState(lib.user.displayName);
   const [username, setUsername] = useState(lib.user.username);
@@ -78,8 +94,8 @@ function Settings() {
       <PageHead title="Settings" />
       <div className="settings-layout">
         <aside>
-          {TABS.map((t) => (
-            <button type="button" key={t} className={cn(tab === t && "active", t === "Delete account" && tab !== t && "danger")} onClick={() => go(t)} aria-current={tab === t ? "page" : undefined}>
+          {(Object.keys(GROUPS) as Group[]).map((t) => (
+            <button type="button" key={t} className={cn(tab === t && "active")} onClick={() => go(t)} aria-current={tab === t ? "page" : undefined}>
               {t}
               <Icon name="chevron" size={14} />
             </button>
@@ -88,7 +104,9 @@ function Settings() {
         <section className="settings-panel">
           <h2>{tab}</h2>
 
-          {tab === "Profile" && (
+          {show("Profile") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Profile"]}</h3>
             <form
               className="form-stack"
               onSubmit={(e) => {
@@ -127,9 +145,12 @@ function Settings() {
                 Save changes
               </button>
             </form>
+            </div>
           )}
 
-          {tab === "Account" && (
+          {show("Account") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Account"]}</h3>
             <div className="form-stack">
               <div className="connected">
                 <span>G</span>
@@ -147,9 +168,12 @@ function Settings() {
                 Sign out
               </Btn>
             </div>
+            </div>
           )}
 
-          {tab === "Privacy" && (
+          {show("Privacy") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Privacy"]}</h3>
             <Toggle
               title="Public profile"
               hint="Anyone with the link can see your diary, lists and stats"
@@ -159,9 +183,12 @@ function Settings() {
                 store.toast(v ? "Profile is public" : "Profile is private");
               }}
             />
+            </div>
           )}
 
-          {tab === "Import" && (
+          {show("Import") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Import"]}</h3>
             <div className="form-stack">
               <div className="import-card disabled" aria-disabled="true">
                 <div className="import-icon">S</div>
@@ -212,17 +239,23 @@ function Settings() {
                 </button>
               </div>
             </div>
+            </div>
           )}
 
-          {tab === "Export" && (
+          {show("Export") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Export"]}</h3>
             <div className="export-options">
               <p>Take your whole archive with you at any time.</p>
               <Btn onClick={() => download(`afterset-${lib.user.username}.csv`, toCsv(lib), "text/csv")}>Export CSV</Btn>
               <Btn onClick={() => download(`afterset-${lib.user.username}.json`, JSON.stringify(lib, null, 2), "application/json")}>Export JSON</Btn>
             </div>
+            </div>
           )}
 
-          {tab === "Delete account" && (
+          {show("Delete account") && (
+            <div className="settings-block">
+              <h3>{PANEL_TITLE["Delete account"]}</h3>
             <div className="danger-zone">
               <p>This permanently deletes your diary, photos and lists{store.mode === "cloud" ? "" : " from this browser"}, and signs you out.</p>
               <button
@@ -238,6 +271,7 @@ function Settings() {
               >
                 Delete my account
               </button>
+            </div>
             </div>
           )}
         </section>

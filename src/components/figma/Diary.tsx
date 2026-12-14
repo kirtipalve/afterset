@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { getEntries, getPlanned } from "@/lib/selectors";
@@ -14,6 +15,8 @@ const FILTERS = ["year", "city", "artist", "venue", "rating", "type", "tag", "so
 type FilterKey = (typeof FILTERS)[number];
 type Filters = Record<FilterKey, string>;
 const tabs: DiaryTab[] = ["All shows", "Favourites", "Lists", "Want to see"];
+/** `?tab=` values, so other pages can link straight to a Diary section. */
+const tabSlug: Record<DiaryTab, string> = { "All shows": "", Favourites: "favourites", Lists: "lists", "Want to see": "want-to-see" };
 const views = ["grid", "timeline", "calendar"] as const;
 const filterLabel = (key: FilterKey, value: string) =>
   key === "rating" ? `${value} stars` : key === "type" ? EVENT_TYPE_LABEL[value as EventType] ?? value : key === "sort" ? "Sorted by rating" : value;
@@ -59,14 +62,14 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
   const viewParam = sp.get("view");
   const view: DiaryView = viewParam === "timeline" || viewParam === "calendar" ? viewParam : "grid";
   const filters = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ""])) as Filters;
-  const [tab, setTab] = useState<DiaryTab>("All shows");
+  const tab: DiaryTab = tabs.find((t) => tabSlug[t] && tabSlug[t] === sp.get("tab")) ?? "All shows";
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [list, setList] = useState("");
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
   // View and filters live in the URL, so links such as ?tag=… from a show page keep working.
-  const setParams = (patch: Partial<Record<FilterKey | "view", string>>) => {
+  const setParams = (patch: Partial<Record<FilterKey | "view" | "tab", string>>) => {
     const next = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(patch)) {
       if (v && !(k === "view" && v === "grid")) next.set(k, v);
@@ -93,7 +96,7 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
       && (!filters.type || show.type === filters.type) && (!filters.tag || show.tags.includes(filters.tag));
   });
   const years = [...new Set(visible.map((show) => show.date.slice(0, 4)))].sort().reverse();
-  const chooseTab = (item: DiaryTab) => { setTab(item); setList(""); if (view === "calendar") setView("grid"); };
+  const chooseTab = (item: DiaryTab) => { setList(""); setParams({ tab: tabSlug[item], ...(view === "calendar" ? { view: "grid" } : {}) }); };
   const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b));
   const filterOptions: Record<FilterKey, string[]> = {
     year: uniq(shows.map((show) => show.date.slice(0, 4))).reverse(),
@@ -135,6 +138,11 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
       {tab === "Lists" && <div className="mt-4 flex flex-wrap gap-2">
         {Object.keys(lists).map((item) => <button key={item} type="button" className={list === item ? light : dark} aria-pressed={list === item} onClick={() => setList(item === list ? "" : item)}>{item}</button>)}
         {!Object.keys(lists).length && <p className="text-sm text-muted">Open a show to add it to a list.</p>}
+        <Link href={`/${u}/lists`} className="inline-flex min-h-11 items-center font-strong text-[12px] font-bold text-ice hover:underline">{owner ? "Manage lists ↗" : "All lists ↗"}</Link>
+      </div>}
+      {tab === "Want to see" && <div className="mt-4 flex flex-wrap items-center gap-x-6">
+        <p className="text-sm text-muted">Shows you’re going to.</p>
+        <Link href={`/${u}/want-to-see`} className="inline-flex min-h-11 items-center font-strong text-[12px] font-bold text-ice hover:underline">Artists you want to see ↗</Link>
       </div>}
       {view === "calendar" ? <Calendar month={month} setMonth={setMonth} shows={visible} open={open} /> : <div className="mt-5 space-y-9">
         {years.map((year) => {

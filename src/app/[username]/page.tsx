@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { ProfilePage } from "@/components/Profile";
-import { profileTabs } from "@/components/Shell";
-import { Avatar, Btn, Cover, EntryCover, SectionTitle, StatStrip, Stars, Tabs } from "@/components/ui";
+import { Avatar, Btn, Cover, EntryCover, SectionTitle, StatStrip, Stars } from "@/components/ui";
 import { getEntries, getEntry } from "@/lib/selectors";
 import { computeStats } from "@/lib/stats";
 import { useStore } from "@/lib/store";
@@ -58,10 +57,34 @@ export default function Profile() {
                 [thisYear, "THIS YEAR"],
               ]}
             />
-            <Tabs items={profileTabs(u)} active="Profile" />
 
             <section className="ps-section">
-              <SectionTitle title="Top four" />
+              <SectionTitle title="Music identity" href={`/${u}/stats`} link="Music DNA" />
+              {entries.length ? (
+                <>
+                  <p className="identity-line">
+                    <strong>{stats.personality.name}</strong> · {stats.personality.tagline}
+                  </p>
+                  <div className="city-totals">
+                    {stats.genres.slice(0, 3).map((g) => (
+                      <span key={g.genre}>
+                        {g.genre} <b>{Math.round(g.share * 100)}%</b>
+                      </span>
+                    ))}
+                    {stats.mostSeenArtist && (
+                      <span>
+                        Most seen: {stats.mostSeenArtist.item.name} <b>×{stats.mostSeenArtist.count}</b>
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="hint-line">Log a few shows and your music identity takes shape here.</p>
+              )}
+            </section>
+
+            <section className="ps-section">
+              <SectionTitle title="Highlights" />
               {top.length ? (
                 <div className="top-four">
                   {top.map((e) => (
@@ -79,7 +102,7 @@ export default function Profile() {
             </section>
 
             <section className="ps-section">
-              <SectionTitle title="Recent" href={`/${u}/diary`} link="View diary" />
+              <SectionTitle title="Recent shows" href={`/${u}/diary`} link="Open diary" />
               {entries.length ? (
                 <div className="recent-covers compact">
                   {entries.slice(0, 8).map((e) => (
