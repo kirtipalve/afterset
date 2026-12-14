@@ -6,7 +6,15 @@ import type { LibraryProvider } from "./types";
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-export const supabaseConfigured = Boolean(URL && KEY);
+/**
+ * Demo switch. On the demo branch (redesign/afterset-v2) the app never talks to Supabase,
+ * even when .env.local has keys: Landing → Sign in opens the sample diary, saved only in
+ * this browser. The live branch (redesign/afterset-v2-live) sets this to false for real
+ * Google sign-in and the database.
+ */
+export const DEMO_MODE = true;
+
+export const supabaseConfigured = !DEMO_MODE && Boolean(URL && KEY);
 
 let client: SupabaseClient | null = null;
 export function getSupabase(): SupabaseClient | null {
