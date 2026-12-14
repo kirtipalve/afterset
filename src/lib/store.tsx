@@ -91,7 +91,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [signedIn, setSignedIn] = useState(false);
+  // testing-no-auth branch: every visitor is treated as signed in.
+  const [signedIn, setSignedIn] = useState(true);
   const providerRef = useRef<LibraryProvider>(new LocalLibraryProvider());
   const [mode, setMode] = useState<"demo" | "cloud">("demo");
   const dirty = useRef(false);
@@ -110,7 +111,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (async () => {
       const local = await providerRef.current.load();
       if (!cancelled && local) setLib(local);
-      if (!cancelled && !supabaseConfigured) setSignedIn(window.localStorage.getItem(SESSION_KEY) === "1");
       const sb = getSupabase();
       if (sb) {
         const { data } = await sb.auth.getSession();
@@ -467,9 +467,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toast("Diary imported");
       },
       signOut: async () => {
-        window.localStorage.removeItem(SESSION_KEY);
-        setSignedIn(false);
-        await getSupabase()?.auth.signOut();
+        // testing-no-auth branch: there is no account to sign out of.
+        toast("Sign-in is off on this branch", "ok", "You stay in the demo diary.");
       },
     }),
     [lib, ready, mode, sessionEmail, saveError, toasts, toast, logExperience, mutate, signedIn],

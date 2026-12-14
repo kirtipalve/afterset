@@ -6,7 +6,9 @@ import type { LibraryProvider } from "./types";
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-export const supabaseConfigured = Boolean(URL && KEY);
+// testing-no-auth branch: Supabase and Google sign-in are switched off, even when the
+// keys are set in .env.local. Everything runs in local mode with the demo diary.
+export const supabaseConfigured = false && Boolean(URL && KEY);
 
 let client: SupabaseClient | null = null;
 export function getSupabase(): SupabaseClient | null {

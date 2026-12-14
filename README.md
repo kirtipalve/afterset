@@ -76,3 +76,7 @@ Estimated numbers are labelled **est.** in the UI.
 ## Supabase (not set up yet)
 
 Sign-in already calls Supabase's Google OAuth when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, but `supabase/schema.sql` is from v1 and doesn't store lists, likes, tags or per-set ratings yet. That is Phase 1. Until then, keep Supabase unset and use local mode.
+
+## Branch: testing-no-auth
+
+For page-by-page testing. Supabase and Google sign-in are switched off (even if `.env.local` has the keys), every visitor is treated as signed in, and the demo diary is kept in the browser. setlist.fm search still works. Do not merge this branch into `main`.
