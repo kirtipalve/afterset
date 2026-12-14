@@ -1,3 +1,4 @@
+import { placeholderArt } from "@/lib/placeholderArt";
 import type { Entry, Library } from "@/lib/types";
 import { format, toDate, type Show } from "./kit";
 
@@ -14,15 +15,20 @@ function rangeLabel(start: string, end?: string) {
  * Artwork order (DESIGN.md): the cover you picked, the event poster, the headliner's
  * photo, then any photo you uploaded. Nothing is invented.
  */
-function artwork(e: Entry): Pick<Show, "image" | "artSeed"> {
+function artwork(e: Entry): Pick<Show, "image" | "artSeed" | "color"> {
   const chosen = e.attendance.coverPhotoId ? e.photos.find((p) => p.id === e.attendance.coverPhotoId) : undefined;
   if (chosen?.url) return { image: chosen.url };
   if (chosen?.artSeed !== undefined) return { artSeed: chosen.artSeed };
   if (e.event.imageUrl) return { image: e.event.imageUrl };
   const artistPhoto = e.artists.find((a) => a.imageUrl)?.imageUrl;
   if (artistPhoto) return { image: artistPhoto };
-  const photo = e.photos.find((p) => p.url) ?? e.photos.find((p) => p.artSeed !== undefined);
-  return photo?.url ? { image: photo.url } : photo ? { artSeed: photo.artSeed } : {};
+  const photo = e.photos.find((p) => p.url);
+  if (photo?.url) return { image: photo.url };
+  // Interim: the Figma frame photographs (see lib/placeholderArt.ts), then sample-diary crops.
+  const frame = placeholderArt(e.event.id);
+  if (frame) return { image: frame.image, color: frame.color };
+  const seeded = e.photos.find((p) => p.artSeed !== undefined);
+  return seeded ? { artSeed: seeded.artSeed } : {};
 }
 
 export function toShow(lib: Library, e: Entry, u = lib.user.username): Show {
