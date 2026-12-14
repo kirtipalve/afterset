@@ -33,6 +33,7 @@ const paths = {
   trash: <><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>,
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -91,7 +92,7 @@ export function Btn({ children, primary, icon, href, onClick, type = "button", d
 
 /* ----------------------------------------------------------------- covers */
 
-const TONES = ["rose", "slate", "olive", "terra", "plum", "teal", "ochre", "blue", "brick", "moss", "violet", "clay"];
+const TONES = ["dusk", "rings", "ember", "night", "wine", "sand"];
 
 export const toneFor = (seed: string) => TONES[hashHue(seed) % TONES.length];
 
@@ -115,25 +116,41 @@ export function coverPhoto(e: Entry): Photo | undefined {
 
 export type CoverSize = "xs" | "sm" | "md" | "lg";
 
-/** 2:3 cover. Generated from the show name, or the entry's chosen photo. */
-export function Cover({ title, date, city, photo, size = "md", className, fluid }: { title: string; date?: string; city?: string; photo?: Pick<Photo, "url" | "artSeed">; size?: CoverSize; className?: string; fluid?: boolean }) {
+/**
+ * 2:3 poster. Shows, in order: a real poster image (`poster`, shown as-is), a photo
+ * (`photo`, with the title over it), or a typographic poster generated from the title.
+ */
+export function Cover({ title, date, city, photo, poster, size = "md", className, fluid }: { title: string; date?: string; city?: string; photo?: Pick<Photo, "url" | "artSeed">; poster?: string; size?: CoverSize; className?: string; fluid?: boolean }) {
+  if (poster)
+    return (
+      <div className={cn("ps-cover is-poster", size, fluid && "fluid", className)} role="img" aria-label={title}>
+        <div className="ps-cover-photo" style={{ backgroundImage: `url(${poster})`, backgroundSize: "cover", backgroundPosition: "center" }} />
+      </div>
+    );
   return (
     <div className={cn("ps-cover", size, !photo && `tone-${toneFor(title)}`, fluid && "fluid", className)} role="img" aria-label={title}>
       {photo && <div className="ps-cover-photo" style={photoStyle(photo)} />}
       {photo && <div className="ps-cover-shade" />}
+      {date && <span className="ps-cover-kicker">{monoDate(date)}</span>}
       <strong>{title}</strong>
-      {(date || city) && (
-        <small>
-          {date ? monoDate(date) : ""}
-          {city ? ` · ${city.toUpperCase()}` : ""}
-        </small>
-      )}
+      {city && <small>{city.toUpperCase()}</small>}
     </div>
   );
 }
 
+/**
+ * Artwork for a diary entry: the cover you picked, then the event's poster, then the
+ * headliner's photo, then any photo you uploaded, then the typographic poster.
+ * Never invents official art.
+ */
 export function EntryCover({ entry, size = "md", fluid }: { entry: Entry; size?: CoverSize; fluid?: boolean }) {
-  return <Cover title={entry.event.name} date={entry.event.startDate} city={entry.venue.city} photo={coverPhoto(entry)} size={size} fluid={fluid} />;
+  const chosen = entry.attendance.coverPhotoId ? entry.photos.find((p) => p.id === entry.attendance.coverPhotoId) : undefined;
+  const common = { title: entry.event.name, date: entry.event.startDate, city: entry.venue.city, size, fluid };
+  if (chosen) return <Cover {...common} photo={chosen} />;
+  if (entry.event.imageUrl) return <Cover {...common} poster={entry.event.imageUrl} />;
+  const artistPhoto = entry.artists.find((a) => a.imageUrl)?.imageUrl;
+  if (artistPhoto) return <Cover {...common} photo={{ url: artistPhoto }} />;
+  return <Cover {...common} photo={coverPhoto(entry)} />;
 }
 
 /* ---------------------------------------------------------------- ratings */

@@ -1,20 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { Instrument_Serif } from "next/font/google";
 import { Toasts } from "@/components/Shell";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
+
+// Editorial headlines only (DESIGN.md). Geist stays the UI font.
+const serif = Instrument_Serif({ weight: "400", subsets: ["latin"], variable: "--font-serif", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Afterset · Your live music diary", template: "%s · Afterset" },
   description: "Afterset is a diary for live music. Log the nights, keep the details, see the whole story.",
 };
 
-export const viewport: Viewport = { themeColor: "#101114", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#101012", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} ${serif.variable}`}>
       <body>
         <StoreProvider>
           {children}

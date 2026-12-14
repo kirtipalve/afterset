@@ -9,18 +9,27 @@ import type { Library } from "@/lib/types";
 import { cn } from "@/lib/util";
 import { Avatar, Btn, Icon, Logo, type IconName } from "./ui";
 
-/** Signed-in top bar (desktop) and bottom bar (mobile). Signed-out visitors get a slim bar with Sign in. */
+/**
+ * Signed in: a 64px icon rail on desktop that widens over the page on hover or keyboard
+ * focus (no layout shift), and a bottom bar on phones. Signed out: a slim bar with Sign in.
+ */
 export function Nav() {
   const { lib, signedIn, ready } = useStore();
   const path = usePathname();
   const u = lib.user.username;
-  const links: {label:string; href:string; icon:IconName}[] = [
-    {label:"Home",href:"/",icon:"home"},
-    {label:"Search",href:"/search",icon:"search"},
-    {label:"Diary",href:`/${u}/diary`,icon:"book"},
-    {label:"Stats",href:`/${u}/stats`,icon:"chart"},
+  const links: { label: string; href: string; icon: IconName }[] = [
+    { label: "Home", href: "/", icon: "home" },
+    { label: "Search", href: "/search", icon: "search" },
+    { label: "Diary", href: `/${u}/diary`, icon: "book" },
+    { label: "Stats", href: `/${u}/stats`, icon: "chart" },
   ];
-  const active = (href:string) => href === "/" ? path === "/" : path === href || path.startsWith(href+"/") || (href.endsWith("/diary") && ["lists","list","reviews","want-to-see","entry"].some(x=>path.startsWith(`/${u}/${x}`)));
+  // Diary is the archive: lists, reviews, want-to-see and entries all live under it.
+  const active = (href: string) =>
+    href === "/"
+      ? path === "/"
+      : path === href || path.startsWith(href + "/") || (href.endsWith("/diary") && ["lists", "list", "reviews", "want-to-see", "entry"].some((x) => path.startsWith(`/${u}/${x}`)));
+  const profileActive = path === `/${u}`;
+
   if (ready && !signedIn)
     return (
       <header className="ps-nav">
@@ -38,36 +47,53 @@ export function Nav() {
       </header>
     );
 
+  const item = (l: { label: string; href: string; icon: IconName }, on: boolean, size = 21) => (
+    <Link key={l.label} href={l.href} aria-label={l.label} aria-current={on ? "page" : undefined} className={cn(on && "active")}>
+      <Icon name={l.icon} size={size} />
+      <span>{l.label}</span>
+    </Link>
+  );
   return (
     <>
       <aside className="after-rail" aria-label="Main navigation">
-        <Link href="/" className="after-rail-brand" aria-label="Afterset home">a<span>.</span></Link>
+        <Link href="/" className="after-rail-brand" aria-label="Afterset home">
+          a<span>.</span>
+        </Link>
         <nav>
-          {links.map(l=><Link key={l.label} href={l.href} aria-label={l.label} aria-current={active(l.href)?"page":undefined} className={cn(active(l.href)&&"active")}><Icon name={l.icon} size={21}/><span>{l.label}</span></Link>)}
-          <Link href="/add" aria-label="Log a show"><Icon name="plus" size={21}/><span>Log a show</span></Link>
+          {links.map((l) => item(l, active(l.href)))}
+          {item({ label: "Log a show", href: "/add", icon: "plus" }, path === "/add")}
         </nav>
-        <nav className="after-rail-bottom">
-          <Link href="/settings" aria-label="Settings"><Icon name="edit" size={21}/><span>Settings</span></Link>
-          <Link href={`/${u}`} aria-label="Profile"><Avatar name={lib.user.displayName} url={lib.user.avatarUrl}/><span>Profile</span></Link>
+        <nav className="after-rail-bottom" aria-label="Account">
+          {item({ label: "Settings", href: "/settings", icon: "settings" }, path.startsWith("/settings"))}
+          <Link href={`/${u}`} aria-label="Profile" aria-current={profileActive ? "page" : undefined} className={cn(profileActive && "active")}>
+            <Avatar name={lib.user.displayName} url={lib.user.avatarUrl} />
+            <span>Profile</span>
+          </Link>
         </nav>
       </aside>
-      <nav className="ps-mobile-nav" aria-label="Main">
-        {links.map(l=><Link key={l.label} href={l.href} className={cn(active(l.href)&&"active")} aria-current={active(l.href)?"page":undefined}><Icon name={l.icon}/><span>{l.label}</span></Link>)}
-        <Link href="/add" aria-label="Log a show"><Icon name="plus"/><span>Log</span></Link>
-        <Link href={`/${u}`} aria-label="Profile"><Icon name="user"/><span>Profile</span></Link>
+      <nav className="after-mobile-nav" aria-label="Main navigation">
+        {links.map((l) => item(l, active(l.href), 22))}
+        {item({ label: "Log a show", href: "/add", icon: "plus" }, path === "/add", 22)}
+        {item({ label: "Profile", href: `/${u}`, icon: "user" }, profileActive, 22)}
       </nav>
     </>
   );
 }
 
-export function Screen({ children, className }: { children: ReactNode; className?: string }) {
-  const { signedIn } = useStore();
+export function Screen({ children, className, ambient }: { children: ReactNode; className?: string; ambient?: boolean }) {
+  const { signedIn, ready } = useStore();
   return (
-    <div className={cn("product-screen", signedIn && "after-signed-in")}>
+    <div className={cn("product-screen", ready && signedIn && "after-signed-in")}>
+      {ambient && <Ambient />}
       <Nav />
       <main className={cn("ps-shell", className)}>{children}</main>
     </div>
   );
+}
+
+/** Soft plum and amber glow behind a page, drifting slowly, with a little grain. */
+export function Ambient() {
+  return <div className="ambient" aria-hidden="true" />;
 }
 
 export function Toasts() {
