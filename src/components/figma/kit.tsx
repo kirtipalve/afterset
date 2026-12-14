@@ -5,7 +5,7 @@
  * Class names, sizes, colours and motion ids are kept exactly as exported; only the data
  * source changed (real diary entries instead of the Figma sample records).
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { photoStyle } from "@/components/ui";
 import type { EventType } from "@/lib/types";
@@ -161,10 +161,36 @@ export function Poster({ show, variant, number }: { show: Show; variant: Variant
       {landscape && <>
         <div className="absolute inset-0 bg-linear-to-b from-[#14131612] to-[#141316c9]" />
         <span className="absolute inset-x-[11px] top-[10px] hidden font-strong text-[8px] font-bold tracking-[.7px] lg:block" style={{ color: show.color }}>{variant === "upcoming" ? "LIVE SERIES" : "AFTERSET ARCHIVE"} &nbsp;/&nbsp; {String(number ?? 1).padStart(2, "0")}</span>
-        <span className="absolute inset-x-2 bottom-2 font-heavy text-[13px] leading-tight font-extrabold tracking-[-.01em] lg:inset-x-[11px] lg:bottom-3 lg:text-(length:--show-size)" style={{ color: show.color, "--show-size": `${show.size ?? 28}px` } as CSSProperties}>{show.title || show.artist}</span>
+        <PosterTitle text={show.title || show.artist} color={show.color} size={show.size ?? 28} />
       </>}
     </div>
   );
+}
+
+/** Figma's artwork titles always sit on one line: long names step down from the frame's size
+ *  (28px) the way the exported cards do (22–24px), and only an extreme name is cut short. */
+function PosterTitle({ text, color, size }: { text: string; color?: string; size: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fitted, setFitted] = useState(size);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      let next = size;
+      el.style.setProperty("--show-size", `${next}px`);
+      while (next > 16 && el.scrollWidth > el.clientWidth + 1) {
+        next -= 1;
+        el.style.setProperty("--show-size", `${next}px`);
+      }
+      setFitted(next);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el.parentElement ?? el); // the artwork, whose size never depends on the title
+    return () => observer.disconnect();
+  }, [text, size]);
+  return <span ref={ref} className="absolute inset-x-2 bottom-2 truncate font-heavy text-[13px] leading-tight font-extrabold tracking-[-.01em] lg:inset-x-[11px] lg:bottom-3 lg:text-(length:--show-size)"
+    style={{ color, "--show-size": `${fitted}px` } as CSSProperties}>{text}</span>;
 }
 
 export function ShowCard({ show, variant, index, revealId, open, relative }: { show: Show; variant: Variant; index?: number; revealId?: string; open: (show: Show) => void; relative?: string }) {

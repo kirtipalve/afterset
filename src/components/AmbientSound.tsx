@@ -29,8 +29,9 @@ export function useAmbientSound(active: boolean, ignoreGestureFrom?: React.RefOb
     cancelAnimationFrame(frame.current);
     const start = performance.now(), initial = el.volume;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / 900);
-      el.volume = initial + (target - initial) * t;
+      // rAF's timestamp is the frame start, which can be a little before `start`
+      const t = Math.min(1, Math.max(0, (now - start) / 900));
+      el.volume = Math.min(1, Math.max(0, initial + (target - initial) * t));
       if (t < 1) frame.current = requestAnimationFrame(tick);
       else done?.();
     };
