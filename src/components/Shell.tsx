@@ -7,17 +7,20 @@ import { loadPublicProfile, supabaseConfigured } from "@/lib/providers/supabase"
 import { useStore } from "@/lib/store";
 import type { Library } from "@/lib/types";
 import { cn } from "@/lib/util";
-import { Avatar, Btn, Icon, Logo } from "./ui";
+import { Avatar, Btn, Icon, Logo, type IconName } from "./ui";
 
 /** Signed-in top bar (desktop) and bottom bar (mobile). Signed-out visitors get a slim bar with Sign in. */
 export function Nav() {
   const { lib, signedIn, ready } = useStore();
   const path = usePathname();
-  const router = useRouter();
-  const [q, setQ] = useState("");
   const u = lib.user.username;
-  const section = path === "/" ? "Home" : path.startsWith(`/${u}/diary`) ? "Diary" : path.startsWith(`/${u}/list`) ? "Lists" : path.startsWith(`/${u}/stats`) ? "Stats" : path === `/${u}` ? "Profile" : "";
-
+  const links: {label:string; href:string; icon:IconName}[] = [
+    {label:"Home",href:"/",icon:"home"},
+    {label:"Search",href:"/search",icon:"search"},
+    {label:"Diary",href:`/${u}/diary`,icon:"book"},
+    {label:"Stats",href:`/${u}/stats`,icon:"chart"},
+  ];
+  const active = (href:string) => href === "/" ? path === "/" : path === href || path.startsWith(href+"/") || (href.endsWith("/diary") && ["lists","list","reviews","want-to-see","entry"].some(x=>path.startsWith(`/${u}/${x}`)));
   if (ready && !signedIn)
     return (
       <header className="ps-nav">
@@ -35,75 +38,32 @@ export function Nav() {
       </header>
     );
 
-  const links = [
-    { label: "Home", href: "/" },
-    { label: "Diary", href: `/${u}/diary` },
-    { label: "Lists", href: `/${u}/lists` },
-    { label: "Stats", href: `/${u}/stats` },
-  ];
   return (
     <>
-      <header className="ps-nav">
-        <div className="ps-nav-inner">
-          <Logo />
-          <nav aria-label="Main">
-            {links.map((l) => (
-              <Link key={l.label} href={l.href} className={cn(section === l.label && "active")} aria-current={section === l.label ? "page" : undefined}>
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-          <form
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(`/search?q=${encodeURIComponent(q)}`);
-            }}
-          >
-            <label>
-              <Icon name="search" size={16} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Afterset" aria-label="Search Afterset" />
-            </label>
-          </form>
-          <Btn primary icon="plus" href="/add">
-            Add a show
-          </Btn>
-          <Link href="/search" className="nav-icon mobile-only" aria-label="Search">
-            <Icon name="search" />
-          </Link>
-          <Link href={`/${u}`} aria-label="Your profile" className="nav-avatar">
-            <Avatar name={lib.user.displayName} url={lib.user.avatarUrl} />
-          </Link>
-        </div>
-      </header>
+      <aside className="after-rail" aria-label="Main navigation">
+        <Link href="/" className="after-rail-brand" aria-label="Afterset home">a<span>.</span></Link>
+        <nav>
+          {links.map(l=><Link key={l.label} href={l.href} aria-label={l.label} aria-current={active(l.href)?"page":undefined} className={cn(active(l.href)&&"active")}><Icon name={l.icon} size={21}/><span>{l.label}</span></Link>)}
+          <Link href="/add" aria-label="Log a show"><Icon name="plus" size={21}/><span>Log a show</span></Link>
+        </nav>
+        <nav className="after-rail-bottom">
+          <Link href="/settings" aria-label="Settings"><Icon name="edit" size={21}/><span>Settings</span></Link>
+          <Link href={`/${u}`} aria-label="Profile"><Avatar name={lib.user.displayName} url={lib.user.avatarUrl}/><span>Profile</span></Link>
+        </nav>
+      </aside>
       <nav className="ps-mobile-nav" aria-label="Main">
-        <Link href="/" className={cn(section === "Home" && "active")}>
-          <Icon name="home" />
-          <span>Home</span>
-        </Link>
-        <Link href={`/${u}/diary`} className={cn(section === "Diary" && "active")}>
-          <Icon name="book" />
-          <span>Diary</span>
-        </Link>
-        <Link href="/add" className="add" aria-label="Add a show">
-          <Icon name="plus" size={22} />
-        </Link>
-        <Link href={`/${u}/lists`} className={cn(section === "Lists" && "active")}>
-          <Icon name="list" />
-          <span>Lists</span>
-        </Link>
-        <Link href={`/${u}`} className={cn(section === "Profile" && "active")}>
-          <Icon name="user" />
-          <span>Profile</span>
-        </Link>
+        {links.map(l=><Link key={l.label} href={l.href} className={cn(active(l.href)&&"active")} aria-current={active(l.href)?"page":undefined}><Icon name={l.icon}/><span>{l.label}</span></Link>)}
+        <Link href="/add" aria-label="Log a show"><Icon name="plus"/><span>Log</span></Link>
+        <Link href={`/${u}`} aria-label="Profile"><Icon name="user"/><span>Profile</span></Link>
       </nav>
     </>
   );
 }
 
 export function Screen({ children, className }: { children: ReactNode; className?: string }) {
+  const { signedIn } = useStore();
   return (
-    <div className="product-screen">
+    <div className={cn("product-screen", signedIn && "after-signed-in")}>
       <Nav />
       <main className={cn("ps-shell", className)}>{children}</main>
     </div>
