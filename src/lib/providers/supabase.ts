@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LIBRARY_VERSION } from "../seed";
-import type { Attendance, Library, MusicEvent, Place, ShowList, Venue } from "../types";
+import type { Attendance, Library, MusicEvent, Photo, Place, ShowList, Venue } from "../types";
 import type { LibraryProvider } from "./types";
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -158,7 +158,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
         }),
       ),
       reviews: reviews.map((r) => ({ id: r.id as string, attendanceId: r.attendance_id as string, rating: r.rating == null ? undefined : Number(r.rating), body: (r.body as string) ?? undefined, favouriteMoment: (r.favourite_moment as string) ?? undefined, favouriteSong: (r.favourite_song as string) ?? undefined, createdAt: r.created_at as string })),
-      photos: photos.map((p) => ({ id: p.id as string, attendanceId: p.attendance_id as string, url: (p.url as string) ?? undefined, artSeed: (p.art_seed as number) ?? undefined, caption: (p.caption as string) ?? undefined })),
+      photos: photos.map((p) => ({ id: p.id as string, attendanceId: p.attendance_id as string, url: (p.url as string) ?? undefined, artSeed: (p.art_seed as number) ?? undefined, caption: (p.caption as string) ?? undefined, ...(p.kind === "fit" ? { kind: "fit" as const } : {}) })),
       friends: friends.map((f) => ({ id: f.id as string, name: f.name as string, handle: (f.handle as string) ?? undefined, hue: f.hue as number })),
       bucketList: bucket.map((b) => ({ id: b.id as string, artistId: b.artist_id as string, note: (b.note as string) ?? undefined, priority: b.priority as 1 | 2 | 3, addedAt: b.added_at as string })),
       favourites: (profile.favourites as string[]) ?? [],
@@ -230,7 +230,19 @@ export class SupabaseLibraryProvider implements LibraryProvider {
     await up("attendance_performances", lib.attendances.flatMap((a) => a.performanceIds.map((pid) => ({ attendance_id: a.id, performance_id: pid }))));
     await up("attendance_friends", lib.attendances.flatMap((a) => a.friendIds.map((fid) => ({ attendance_id: a.id, friend_id: fid }))));
     await up("reviews", lib.reviews.map((r) => ({ id: r.id, attendance_id: r.attendanceId, rating: r.rating ?? null, body: r.body ?? null, favourite_moment: r.favouriteMoment ?? null, favourite_song: r.favouriteSong ?? null, created_at: r.createdAt })));
-    await up("photos", lib.photos.map((p) => ({ id: p.id, attendance_id: p.attendanceId, url: photoUrls.get(p.id) ?? null, art_seed: p.artSeed ?? null, caption: p.caption ?? null })));
+    // Fit Check photos need the photos.kind column (20261216_fit_check.sql). Without fits, rows are
+    // written without it, so a database that hasn't run that migration keeps working.
+    const photoRow = (p: Photo) => ({ id: p.id, attendance_id: p.attendanceId, url: photoUrls.get(p.id) ?? null, art_seed: p.artSeed ?? null, caption: p.caption ?? null });
+    let fitsUnsaved = false;
+    if (lib.photos.some((p) => p.kind === "fit")) {
+      try {
+        await up("photos", lib.photos.map((p) => ({ ...photoRow(p), kind: p.kind ?? null })));
+      } catch (err) {
+        if (!/kind/i.test(String((err as Error).message))) throw err;
+        fitsUnsaved = true;
+        await up("photos", lib.photos.filter((p) => p.kind !== "fit").map(photoRow));
+      }
+    } else await up("photos", lib.photos.map(photoRow));
     await up("lists", lib.lists.map((l) => ({ id: l.id, user_id: uid, slug: l.slug, title: l.title, description: l.description ?? null, ranked: l.ranked, is_public: l.isPublic, items: l.items, created_at: l.createdAt, updated_at: l.updatedAt })));
     await up("bucket_list", lib.bucketList.map((b) => ({ id: b.id, user_id: uid, artist_id: b.artistId, note: b.note ?? null, priority: b.priority, added_at: b.addedAt.slice(0, 10) })));
 
@@ -250,6 +262,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       reviews: new Set(lib.reviews.map((r) => r.id)),
       lists: new Set(lib.lists.map((l) => l.id)),
     };
+    if (fitsUnsaved) throw new Error("Fit Check photos can’t be saved until the database is updated (supabase/migrations/20261216_fit_check.sql).");
   }
 
   /** Writes events, with a fallback for databases from before venues were optional. */

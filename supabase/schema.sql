@@ -148,7 +148,9 @@ create table if not exists public.photos (
   attendance_id text not null references public.attendances on delete cascade,
   url           text,
   art_seed      int,
-  caption       text
+  caption       text,
+  -- 'fit': a Fit Check outfit photo. Null: a photo of the show.
+  kind          text check (kind is null or kind = 'fit')
 );
 
 create table if not exists public.bucket_list (

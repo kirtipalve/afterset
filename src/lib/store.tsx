@@ -39,7 +39,12 @@ export interface LogInput {
   friendIds: string[];
   newFriendNames: string[];
   photos: string[];
+  /** Fit Check outfit photos (at most MAX_FITS). Optional. */
+  fits?: string[];
 }
+
+/** Fit Check: outfit photos per show. */
+export const MAX_FITS = 3;
 
 /** An artist chosen in the log form: typed by hand, or picked from search. */
 export interface ArtistPick {
@@ -85,7 +90,10 @@ interface StoreValue {
   deleteList: (id: string) => void;
   addToList: (listId: string, attendanceId: string) => void;
   deleteAttendance: (attendanceId: string) => void;
-  addPhotos: (attendanceId: string, dataUrls: string[]) => Promise<void>;
+  /** Adds show photos, or Fit Check photos with kind "fit" (never more than MAX_FITS per show). */
+  addPhotos: (attendanceId: string, dataUrls: string[], kind?: "fit") => Promise<void>;
+  /** Swaps a photo's image, keeping its place, kind and cover choice. */
+  replacePhoto: (photoId: string, dataUrl: string) => Promise<void>;
   removePhoto: (photoId: string) => void;
   toggleFavourite: (attendanceId: string) => void;
   toggleBucket: (artistId: string) => void;
@@ -264,6 +272,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const prior = input.catalogEvent ? libRef.current.attendances.find((a) => a.eventId === input.catalogEvent!.event.id) : undefined;
       const attId = prior?.id ?? uid("a");
       const photoUrls = await Promise.all(input.photos.map((p, i) => providerRef.current.storePhoto(p, `${attId}-${i}`)));
+      const fitUrls = await Promise.all((input.fits ?? []).slice(0, MAX_FITS).map((p, i) => providerRef.current.storePhoto(p, `${attId}-fit-${i}`)));
       mutate((l0) => {
         let l = { ...l0 };
         let eventId: string;
@@ -373,6 +382,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           l.reviews = prev ? l.reviews.map((r) => (r.id === prev.id ? review : r)) : [...l.reviews, review];
         }
         if (photoUrls.length) l.photos = [...l.photos, ...photoUrls.map((url) => ({ id: uid("ph"), attendanceId: id, url }))];
+        if (fitUrls.length && input.status === "attended") {
+          const room = MAX_FITS - l.photos.filter((p) => p.attendanceId === id && p.kind === "fit").length;
+          l.photos = [...l.photos, ...fitUrls.slice(0, Math.max(0, room)).map((url) => ({ id: uid("ph"), attendanceId: id, url, kind: "fit" as const }))];
+        }
 
         // Want to see: artists you have now seen move to the Seen section on that page (worked out from the diary).
         return l;
@@ -476,9 +489,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           favourites: l.favourites.filter((f) => f !== attendanceId),
           lists: l.lists.map((x) => ({ ...x, items: x.items.filter((i) => i.attendanceId !== attendanceId) })),
         })),
-      addPhotos: async (attendanceId, dataUrls) => {
-        const urls = await Promise.all(dataUrls.map((d, i) => providerRef.current.storePhoto(d, `${attendanceId}-${Date.now()}-${i}`)));
-        mutate((l) => ({ ...l, photos: [...l.photos, ...urls.map((url) => ({ id: uid("ph"), attendanceId, url }))] }));
+      addPhotos: async (attendanceId, dataUrls, kind) => {
+        const room = kind === "fit" ? Math.max(0, MAX_FITS - libRef.current.photos.filter((p) => p.attendanceId === attendanceId && p.kind === "fit").length) : dataUrls.length;
+        const take = dataUrls.slice(0, room);
+        if (!take.length) return;
+        const stamp = Date.now();
+        const urls = await Promise.all(take.map((d, i) => providerRef.current.storePhoto(d, `${attendanceId}-${kind === "fit" ? "fit-" : ""}${stamp}-${i}`)));
+        mutate((l) => ({ ...l, photos: [...l.photos, ...urls.map((url) => ({ id: uid("ph"), attendanceId, url, ...(kind ? { kind } : {}) }))] }));
+      },
+      replacePhoto: async (photoId, dataUrl) => {
+        const p = libRef.current.photos.find((x) => x.id === photoId);
+        if (!p) return;
+        const url = await providerRef.current.storePhoto(dataUrl, `${p.attendanceId}-${p.kind === "fit" ? "fit-" : ""}${Date.now()}`);
+        mutate((l) => ({ ...l, photos: l.photos.map((x) => (x.id === photoId ? { ...x, url, artSeed: undefined } : x)) }));
       },
       removePhoto: (photoId) => mutate((l) => ({ ...l, photos: l.photos.filter((p) => p.id !== photoId) })),
       toggleFavourite: (attendanceId) => {

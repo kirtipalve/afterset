@@ -78,7 +78,8 @@ function build(lib: Library) {
       artists,
       lineup,
       review: lib.reviews.find((r) => r.attendanceId === att.id),
-      photos: lib.photos.filter((p) => p.attendanceId === att.id),
+      photos: lib.photos.filter((p) => p.attendanceId === att.id && p.kind !== "fit"),
+      fits: lib.photos.filter((p) => p.attendanceId === att.id && p.kind === "fit"),
       friends: att.friendIds.map((id) => idx.friend.get(id)).filter((f): f is NonNullable<typeof f> => !!f),
     };
     (att.status === "planned" ? planned : attended).push(entry);

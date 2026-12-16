@@ -21,6 +21,7 @@ import { useStore, type ArtistPick, type LogInput } from "@/lib/store";
 import type { Library } from "@/lib/types";
 import { fileToDataUrl, todayISO } from "@/lib/util";
 import { Dialog, LogButton, dark, field, light } from "./kit";
+import { FitCheckPicker } from "./FitCheck";
 
 const MAX_PHOTOS = 8;
 const label = "grid gap-1 text-sm";
@@ -190,6 +191,7 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
   const [price, setPrice] = useState("");
   const [section, setSection] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  const [fits, setFits] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const cities = useCityOptions(lib);
@@ -234,6 +236,7 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
       friendIds: [],
       newFriendNames: friends.split(",").map((f) => f.trim()).filter(Boolean),
       photos: going ? [] : photos,
+      fits: going ? [] : fits,
     };
     setSaving(true);
     try {
@@ -316,6 +319,7 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
               </ul>}
               {photos.length < MAX_PHOTOS && <label className={`${dark} justify-self-start has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ice`}>Add photos<input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} /></label>}
             </div>}
+            {!going && <FitCheckPicker value={fits} onChange={setFits} />}
           </div>
         </details>
         <p ref={errorRef} tabIndex={-1} role="alert" className="text-sm text-[#f6b4c8] empty:hidden">{error}</p>

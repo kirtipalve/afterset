@@ -172,6 +172,8 @@ export interface Photo {
   /** Seeded photos are drawn from generated "stage light" art. */
   artSeed?: number;
   caption?: string;
+  /** "fit": a Fit Check outfit photo, kept apart from the show's photos. Missing means a show photo. */
+  kind?: "fit";
 }
 
 export interface Friend {
@@ -218,6 +220,9 @@ export interface Entry {
   artists: Artist[]; // artists seen, headliners first
   lineup: Artist[]; // full lineup at the event
   review?: Review;
+  /** Photos of the show. Fit Check photos are never in here. */
   photos: Photo[];
+  /** Fit Check: up to three outfit photos, uploaded as such. */
+  fits: Photo[];
   friends: Friend[];
 }

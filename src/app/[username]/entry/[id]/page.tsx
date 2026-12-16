@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ProfilePage } from "@/components/Profile";
 import { NotFoundBlock } from "@/components/Shell";
+import { EntryFitCheck } from "@/components/figma/FitCheck";
 import { Avatar, Btn, EntryCover, Field, Heart, Icon, StarInput, Stars, TagField, TextArea, Toggle, photoStyle } from "@/components/ui";
 import { getEntry } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
@@ -165,6 +166,15 @@ function EntryView({ lib, e, owner, u }: { lib: Library; e: Entry; owner: boolea
             <h2>Photos</h2>
           </div>
           <Photos e={e} owner={owner} />
+        </section>
+      )}
+
+      {(e.fits.some((p) => p.url) || owner) && !going && (
+        <section className="ps-section" aria-label="Fit Check">
+          <div className="ps-section-title">
+            <h2>Fit Check</h2>
+          </div>
+          <EntryFitCheck e={e} owner={owner} />
         </section>
       )}
 
