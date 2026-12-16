@@ -12,6 +12,8 @@ export const CITIES: Place[] = [
   ["George", "United States", "US", 47.0790, -119.8556],
   ["Miami", "United States", "US", 25.7617, -80.1918],
   ["San Francisco", "United States", "US", 37.7749, -122.4194],
+  ["San Jose", "United States", "US", 37.3382, -121.8863],
+  ["Pittsburgh", "United States", "US", 40.4406, -79.9959],
   ["Austin", "United States", "US", 30.2672, -97.7431],
   ["Seattle", "United States", "US", 47.6062, -122.3321],
   ["Denver", "United States", "US", 39.7392, -104.9903],

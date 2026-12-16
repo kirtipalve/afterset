@@ -189,7 +189,7 @@ function Settings() {
 
           {show("Import") && (
             <div className="settings-block">
-              <h3>{PANEL_TITLE["Import"]}</h3>
+              <h3>{store.mode === "cloud" ? "Import" : PANEL_TITLE["Import"]}</h3>
             <div className="form-stack">
               <div className="import-card disabled" aria-disabled="true">
                 <div className="import-icon">S</div>
@@ -221,6 +221,8 @@ function Settings() {
                   }}
                 />
               </label>
+              {/* The sample diary is for the demo only: loading it into an account would replace the real diary. */}
+              {store.mode !== "cloud" && (
               <div className="import-card">
                 <div className="import-icon">
                   <Icon name="book" size={18} />
@@ -239,6 +241,7 @@ function Settings() {
                   Load
                 </button>
               </div>
+              )}
             </div>
             </div>
           )}
