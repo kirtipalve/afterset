@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "verify:seed": "tsx scripts/verify-seed.ts"
+    "verify:seed": "tsx scripts/verify-seed.ts",
+    "verify:wrapped": "tsx scripts/verify-wrapped.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
