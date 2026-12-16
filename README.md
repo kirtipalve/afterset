@@ -23,6 +23,7 @@ Requires Node 18.18 or newer.
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | TypeScript check |
 | `npm run verify:seed` | Runs the stats engine on the sample diary and checks 32 shows, 47 artists, 8 festivals, 12 cities, 6 countries |
+| `npm run verify:wrapped` | Checks the yearly Wrapped data: totals match Stats, photo picks, Fit Check threshold, festival repeats, year edges, ties, night of the year, genre shares |
 
 ### Spotify artist search (optional)
 
@@ -44,13 +45,14 @@ The server routes `/api/setlistfm/*` remain (key `SETLISTFM_API_KEY`, server onl
 | `/` | Landing (signed out) or Home: Going with countdowns, "Went to …? Add your entry" for past plans, recent covers, on this day, this year so far |
 | `/sign-in` | One button: Continue with Google |
 | `/welcome` | Username, home city and photo, then keep or clear the diary |
-| `/add` | Opens Log a show over Home (the same dialog as the Log a show button). Required: artist (or festival), date, city. Optional: venue, rating, and under More details: review, favourite song and moment, who you went with, ticket, photos. Festivals can list the artists you saw. A future date must be Going. `?event=<id>` starts from that event |
+| `/add` | Opens Log a show over Home (the same dialog as the Log a show button). Required: artist (or festival), date, city. Optional: venue, rating, and under More details: review, favourite song and moment, who you went with, ticket, photos, Fit Check (up to 3 outfit photos). Festivals can list the artists you saw. A future date must be Going. `?event=<id>` starts from that event |
 | `/[username]` | Profile: stats, top four, recent, reviews, lists |
 | `/[username]/diary` | Rows by month or a cover grid; filters for year, type, rating, artist, venue, city, tag; sort by date or rating (all in the URL) |
-| `/[username]/entry/[id]` | One entry: sets with ratings and notes, photos (choose a cover), details. Edit, add to list, pin to top four, share, delete |
+| `/[username]/entry/[id]` | One entry: sets with ratings and notes, photos (choose a cover), Fit Check (add, replace, remove up to 3 outfit photos), details. Edit, add to list, pin to top four, share, delete |
 | `/[username]/reviews`, `/lists`, `/list/[slug]`, `/list/new` | Reviews; lists (ranked or not, public or private, reorder, notes) |
 | `/[username]/want-to-see` | Artists with a note and priority; seen ones move to a Seen section |
 | `/[username]/stats[/year]` | Totals, most seen, venues, per month and year, genres, cities, who you went with, ratings, time (est.) |
+| `/[username]/stats?section=wrapped` | Wrapped: a cover for each year with attended shows. Start plays the year as full-screen slides (see below) |
 | `/show/[id]`, `/artist/[id]`, `/venue/[id]` | The event, the artist and the venue, with your history |
 | `/search` | Shows, artists, venues and lists |
 | `/settings` | Profile, account, privacy, import, export (CSV, JSON), delete |
@@ -67,6 +69,8 @@ src/
     seed.ts             Sample diary and offline catalogue
     selectors.ts        Joins records into entries and the artist collection
     stats.ts            Statistics
+    wrapped.ts          YearlyWrappedData: everything one year's Wrapped shows, built from the stats and Music DNA
+    wrappedPosters.ts   Canvas posters for Wrapped (1080×1920 story, 1080×1080 square)
     store.tsx           Library state, actions and saving
     server/setlistfm.ts setlist.fm client (server only)
     server/spotify.ts   Spotify artist search (server only)
@@ -75,7 +79,7 @@ design/                 Figma Make export the UI is built from (reference only, 
 archive/v1-ui/          The previous UI, kept for reference
 docs/phase-0.md         Product decisions, flows and design system
 supabase/schema.sql     Database schema (v1; lists, likes, tags and set ratings are not in it yet)
-supabase/migrations/    Changes to run on an existing database (20261214_optional_venue.sql)
+supabase/migrations/    Changes to run on an existing database (20261214_optional_venue.sql, 20261216_fit_check.sql)
 ```
 
 ### Data model
@@ -87,6 +91,27 @@ supabase/migrations/    Changes to run on an existing database (20261214_optiona
 - Reviews, photos, friends, lists and Want to see hang off the attendance or the user.
 
 Estimated numbers are labelled **est.** in the UI.
+
+### Wrapped
+
+`yearlyWrapped(lib, year)` in `src/lib/wrapped.ts` builds one object for the year; the slides (`components/figma/WrappedSlides.tsx`) and the posters only read it. Only attended shows count. A slide without enough data is left out rather than filled in:
+
+| Slide | Shown when |
+| --- | --- |
+| Opening, total shows, Music DNA, summary | Always (Music DNA says "too early to call" under 3 shows) |
+| In the crowd (contact sheet) | The year has uploaded show photos (up to 24, spread across shows; sample art is never used) |
+| In fits (lookbook) | 3 or more Fit Check photos |
+| Lineup, new discoveries, festivals | There are artists / first-time artists / festivals |
+| Genre universe | Genres are reliable (same rule as Stats); sets with no genre are named, not counted |
+| Cities | Any mapped city |
+| Busiest month | 2 or more shows; ties are named together |
+| Night of the year | A rated or hearted show (highest rating, then a heart); never guessed |
+
+Player: auto-advance with a progress bar, pause, ← → and Space, tap left or right, Escape to leave, Replay. Reduced motion turns off movement and auto-advance. Crowd, fits, lineup, genres and Music DNA have a Save image button; the summary shares a 9:16 poster or saves a 1:1 one. Photos are drawn with CORS; a photo that can't be read is left out of the image.
+
+### Fit Check
+
+Up to 3 outfit photos per attended show, stored as photos with `kind = 'fit'` and never mixed into the show's photos. No ratings, tags or analysis. With Supabase, run `supabase/migrations/20261216_fit_check.sql` first; until then the app saves everything else and says fits can't be saved yet.
 
 ## Supabase (not set up yet)
 
