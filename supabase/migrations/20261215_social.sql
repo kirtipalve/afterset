@@ -1,31 +1,41 @@
--- Afterset social v2 (Dec 2026): following, follow requests, blocking, username search and
--- companion tags ("went with" another Afterset user).
--- Run once in the Supabase SQL Editor, after schema.sql and 20261214_optional_venue.sql.
--- Safe to run again. Existing rows are not changed.
+-- Afterset social v2 (Dec 2026): following, blocking, username search and companion tags
+-- ("went with" another Afterset user).
+-- Run in the Supabase SQL Editor, after schema.sql and 20261214_optional_venue.sql.
+-- Safe to run again. Also updates a database that ran an earlier draft of this file, which
+-- had follow requests and private profiles: waiting requests become follows, and every
+-- profile becomes public.
 --
 -- Rules, all enforced here rather than in the app:
---  * Who can see a person's profile, shows, reviews, photos and lists (can_view_user):
---    the person themselves; anyone, if the profile is public; approved followers, if it is
---    private; never anyone on either side of a block.
+--  * Every profile is public. Following is direct and one-way: anyone signed in can follow
+--    anyone they haven't blocked or been blocked by. There are no follow requests.
+--  * Who can see a person's profile, shows, reviews, photos and public lists (can_view_user):
+--    everyone, except people on either side of a block while signed in. Lists marked
+--    private stay visible only to their owner.
 --  * Follows, blocks and tags are only written through the functions below (security definer).
 --    The tables have no insert/update/delete policies, so direct writes are refused.
---  * A follow of a public profile is accepted at once; of a private one it is a pending request.
 --  * Tagging someone never adds anything to their diary. A tag stays pending until the tagged
 --    person accepts it; they can decline it or remove themselves later. One tag per person per entry.
---  * Pending follow requests and pending tags double as notifications; there is no feed.
+--  * Pending tags double as notifications; there is no feed.
 
 -- Tables ------------------------------------------------------------------------
 create table if not exists public.follows (
   follower_id  uuid not null references auth.users on delete cascade,
   following_id uuid not null references auth.users on delete cascade,
-  status       text not null default 'accepted' check (status in ('pending', 'accepted')),
   created_at   timestamptz not null default now(),
-  accepted_at  timestamptz,
   primary key (follower_id, following_id),
   check (follower_id <> following_id)
 );
-create index if not exists follows_following_idx on public.follows (following_id, status, created_at desc);
-create index if not exists follows_follower_idx on public.follows (follower_id, status, created_at desc);
+-- From the draft with follow requests: waiting requests become follows; drop the request machinery.
+drop trigger if exists profiles_public_accepts on public.profiles;
+drop function if exists public.accept_requests_when_public();
+drop function if exists public.respond_follow_request(uuid, boolean);
+drop function if exists public.follow_requests(int, int);
+drop function if exists public.social_counts();
+alter table public.follows drop column if exists status, drop column if exists accepted_at;
+-- Every profile is public; the column stays for older app versions but is always true.
+update public.profiles set is_public = true where not is_public;
+create index if not exists follows_following_idx on public.follows (following_id, created_at desc);
+create index if not exists follows_follower_idx on public.follows (follower_id, created_at desc);
 
 create table if not exists public.blocks (
   blocker_id uuid not null references auth.users on delete cascade,
@@ -82,40 +92,35 @@ create or replace function public.is_blocked_between(a uuid, b uuid) returns boo
   $$ select exists (select 1 from public.blocks where (blocker_id = a and blocked_id = b) or (blocker_id = b and blocked_id = a)) $$;
 
 -- Can the signed-in user (or a visitor) see this person's profile and diary?
+-- Yes, unless a block stands between them.
 create or replace function public.can_view_user(owner uuid) returns boolean
   language sql stable security definer set search_path = public as
   $$ select owner is not null and (
        coalesce(owner = auth.uid(), false)
-       or (
-         (auth.uid() is null or not public.is_blocked_between(auth.uid(), owner))
-         and (
-           public.is_public_user(owner)
-           or (auth.uid() is not null and exists (
-             select 1 from public.follows f where f.follower_id = auth.uid() and f.following_id = owner and f.status = 'accepted'))
-         )
-       )
+       or auth.uid() is null
+       or not public.is_blocked_between(auth.uid(), owner)
      ) $$;
 
 create or replace function public.attendance_visible(aid text) returns boolean
   language sql stable security definer set search_path = public as
   $$ select exists (select 1 from public.attendances a where a.id = aid and public.can_view_user(a.user_id)) $$;
 
--- How the signed-in user relates to someone: self, following, requested or none.
+-- How the signed-in user relates to someone: self, following or none.
 create or replace function public.relation_to(target uuid) returns text
   language sql stable security definer set search_path = public as
   $$ select case
        when auth.uid() is null then 'none'
        when target = auth.uid() then 'self'
-       else coalesce((select case f.status when 'accepted' then 'following' else 'requested' end
-                      from public.follows f where f.follower_id = auth.uid() and f.following_id = target), 'none')
+       when exists (select 1 from public.follows f where f.follower_id = auth.uid() and f.following_id = target) then 'following'
+       else 'none'
      end $$;
 
 create or replace function public.follows_me(target uuid) returns boolean
   language sql stable security definer set search_path = public as
   $$ select auth.uid() is not null and exists (
-       select 1 from public.follows f where f.follower_id = target and f.following_id = auth.uid() and f.status = 'accepted') $$;
+       select 1 from public.follows f where f.follower_id = target and f.following_id = auth.uid()) $$;
 
--- Replace the read policies so private profiles open up to approved followers and blocks apply.
+-- Replace the read policies so blocks apply.
 drop policy if exists "profiles readable when public or own" on public.profiles;
 drop policy if exists "profiles readable when visible" on public.profiles;
 create policy "profiles readable when visible" on public.profiles for select using (public.can_view_user(id));
@@ -132,19 +137,6 @@ end $$;
 drop policy if exists "lists read" on public.lists;
 create policy "lists read" on public.lists for select using (user_id = auth.uid() or (is_public and public.can_view_user(user_id)));
 -- attendance_performances, attendance_friends, reviews and photos already read through attendance_visible().
-
--- A profile that becomes public accepts its pending follow requests.
-create or replace function public.accept_requests_when_public() returns trigger
-  language plpgsql security definer set search_path = public as
-$$ begin
-  if new.is_public and not coalesce(old.is_public, false) then
-    update public.follows set status = 'accepted', accepted_at = now() where following_id = new.id and status = 'pending';
-  end if;
-  return new;
-end $$;
-drop trigger if exists profiles_public_accepts on public.profiles;
-create trigger profiles_public_accepts after update of is_public on public.profiles
-  for each row execute function public.accept_requests_when_public();
 
 -- Search pattern helper: "%term%" with LIKE wildcards in the term escaped (usernames may contain _).
 create or replace function public.like_contains(term text) returns text
@@ -175,9 +167,8 @@ begin
     limit least(greatest(coalesce(lim, 20), 1), 50) offset greatest(coalesce(off, 0), 0);
 end $$;
 
--- What a profile page may show. Private profiles still show photo, name, username and counts,
--- so people can ask to follow; bio and everything else needs can_view. Someone who blocked
--- you looks like a missing profile.
+-- What a profile page may show. Someone who blocked you looks like a missing profile; someone
+-- you blocked shows only their name, photo and counts.
 create or replace function public.profile_summary(uname text)
 returns table (id uuid, username text, display_name text, avatar_url text, bio text, is_public boolean, can_view boolean,
                relation text, follows_you boolean, followers int, following int, blocked boolean)
@@ -193,8 +184,8 @@ begin
   return query select p.id, p.username, p.display_name, p.avatar_url,
     case when visible then p.bio else null end, p.is_public, visible,
     public.relation_to(p.id), public.follows_me(p.id),
-    (select count(*)::int from public.follows f where f.following_id = p.id and f.status = 'accepted'),
-    (select count(*)::int from public.follows f where f.follower_id = p.id and f.status = 'accepted'),
+    (select count(*)::int from public.follows f where f.following_id = p.id),
+    (select count(*)::int from public.follows f where f.follower_id = p.id),
     (me is not null and exists (select 1 from public.blocks b where b.blocker_id = me and b.blocked_id = p.id));
 end $$;
 
@@ -207,38 +198,35 @@ $$
 declare me uuid := auth.uid(); term text := public.clean_handle(q);
 begin
   if which not in ('followers', 'following') then raise exception 'Unknown list' using errcode = '22023'; end if;
-  if not public.can_view_user(target) then raise exception 'This account is private' using errcode = '42501'; end if;
+  if not public.can_view_user(target) then raise exception 'You can''t see this account' using errcode = '42501'; end if;
   return query
     select p.id, p.username, p.display_name, p.avatar_url, p.is_public, public.relation_to(p.id), public.follows_me(p.id)
     from public.follows f
     join public.profiles p on p.id = (case when which = 'followers' then f.follower_id else f.following_id end)
-    where f.status = 'accepted'
-      and (case when which = 'followers' then f.following_id else f.follower_id end) = target
+    where (case when which = 'followers' then f.following_id else f.follower_id end) = target
       and (term = '' or p.username like public.like_contains(term) escape '\')
       and (me is null or not public.is_blocked_between(me, p.id))
-    order by coalesce(f.accepted_at, f.created_at) desc, p.username
+    order by f.created_at desc, p.username
     limit least(greatest(coalesce(lim, 30), 1), 100) offset greatest(coalesce(off, 0), 0);
 end $$;
 
 -- Following ---------------------------------------------------------------------------
+-- Direct: no approval.
 create or replace function public.follow_user(target uuid) returns text
   language plpgsql volatile security definer set search_path = public as
 $$
-declare me uuid := auth.uid(); pub boolean; st text;
+declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in to follow people' using errcode = '42501'; end if;
   if target = me then raise exception 'You can''t follow yourself' using errcode = '22023'; end if;
-  select pr.is_public into pub from public.profiles pr where pr.id = target and pr.onboarded;
-  if not found then raise exception 'That account doesn''t exist' using errcode = 'P0002'; end if;
+  if not exists (select 1 from public.profiles pr where pr.id = target and pr.onboarded) then
+    raise exception 'That account doesn''t exist' using errcode = 'P0002';
+  end if;
   if public.is_blocked_between(me, target) then raise exception 'You can''t follow this account' using errcode = '42501'; end if;
-  insert into public.follows (follower_id, following_id, status, accepted_at)
-    values (me, target, case when pub then 'accepted' else 'pending' end, case when pub then now() end)
-    on conflict (follower_id, following_id) do nothing;
-  select f.status into st from public.follows f where f.follower_id = me and f.following_id = target;
-  return st;
+  insert into public.follows (follower_id, following_id) values (me, target) on conflict (follower_id, following_id) do nothing;
+  return 'following';
 end $$;
 
--- Unfollow, or cancel a pending request.
 create or replace function public.unfollow_user(target uuid) returns void
   language plpgsql volatile security definer set search_path = public as
 $$ begin
@@ -246,41 +234,11 @@ $$ begin
   delete from public.follows where follower_id = auth.uid() and following_id = target;
 end $$;
 
-create or replace function public.respond_follow_request(requester uuid, accept boolean) returns void
-  language plpgsql volatile security definer set search_path = public as
-$$ begin
-  if auth.uid() is null then raise exception 'Sign in first' using errcode = '42501'; end if;
-  if accept then
-    update public.follows set status = 'accepted', accepted_at = now()
-      where follower_id = requester and following_id = auth.uid() and status = 'pending';
-  else
-    delete from public.follows where follower_id = requester and following_id = auth.uid() and status = 'pending';
-  end if;
-  if not found then raise exception 'That request is no longer pending' using errcode = 'P0002'; end if;
-end $$;
-
 create or replace function public.remove_follower(follower uuid) returns void
   language plpgsql volatile security definer set search_path = public as
 $$ begin
   if auth.uid() is null then raise exception 'Sign in first' using errcode = '42501'; end if;
   delete from public.follows where follower_id = follower and following_id = auth.uid();
-end $$;
-
--- Pending follow requests to you, newest first.
-create or replace function public.follow_requests(lim int default 50, off int default 0)
-returns table (id uuid, username text, display_name text, avatar_url text, is_public boolean, relation text, follows_you boolean, requested_at timestamptz)
-  language plpgsql stable security definer set search_path = public as
-$$
-#variable_conflict use_column
-declare me uuid := auth.uid();
-begin
-  if me is null then raise exception 'Sign in first' using errcode = '42501'; end if;
-  return query
-    select p.id, p.username, p.display_name, p.avatar_url, p.is_public, public.relation_to(p.id), false, f.created_at
-    from public.follows f join public.profiles p on p.id = f.follower_id
-    where f.following_id = me and f.status = 'pending'
-    order by f.created_at desc
-    limit least(greatest(coalesce(lim, 50), 1), 100) offset greatest(coalesce(off, 0), 0);
 end $$;
 
 -- Blocking ------------------------------------------------------------------------------
@@ -415,21 +373,18 @@ begin
     order by t.created_at;
 end $$;
 
--- Badge counts for your own profile: requests waiting for you.
+-- Badge count for your own profile: tags waiting for your answer.
 create or replace function public.social_counts()
-returns table (follow_requests int, companion_requests int)
+returns table (companion_requests int)
   language sql stable security definer set search_path = public as
-  $$ select
-       (select count(*)::int from public.follows f where f.following_id = auth.uid() and f.status = 'pending'),
-       (select count(*)::int from public.companion_tags t where t.tagged_id = auth.uid() and t.status = 'pending'
-          and not public.is_blocked_between(auth.uid(), t.tagger_id)) $$;
+  $$ select (select count(*)::int from public.companion_tags t where t.tagged_id = auth.uid() and t.status = 'pending'
+               and not public.is_blocked_between(auth.uid(), t.tagger_id)) $$;
 
 -- Permissions ------------------------------------------------------------------------------
 -- Internal helpers: not callable directly.
 revoke execute on function public.is_blocked_between(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.relation_to(uuid) from public, anon, authenticated;
 revoke execute on function public.follows_me(uuid) from public, anon, authenticated;
-revoke execute on function public.accept_requests_when_public() from public, anon, authenticated;
 -- Used by row level security policies, so every role needs them.
 grant execute on function public.can_view_user(uuid) to anon, authenticated;
 grant execute on function public.attendance_visible(text) to anon, authenticated;
@@ -444,8 +399,8 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'search_users(text, int, int)', 'follow_user(uuid)', 'unfollow_user(uuid)', 'respond_follow_request(uuid, boolean)',
-    'remove_follower(uuid)', 'follow_requests(int, int)', 'block_user(uuid)', 'unblock_user(uuid)', 'blocked_users()',
+    'search_users(text, int, int)', 'follow_user(uuid)', 'unfollow_user(uuid)',
+    'remove_follower(uuid)', 'block_user(uuid)', 'unblock_user(uuid)', 'blocked_users()',
     'tag_companions(text, uuid[])', 'untag_companion(text, uuid)', 'respond_companion_tag(uuid, boolean)',
     'leave_companion_tag(uuid)', 'companion_requests(int, int)', 'social_counts()'] loop
     execute format('revoke execute on function public.%s from public, anon', f);

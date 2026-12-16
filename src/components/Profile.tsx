@@ -38,7 +38,7 @@ export function useProfileSummary(username: string) {
 
 const reload = () => window.location.reload();
 
-/** Resolves /[username] and renders the page for that library, a private profile's locked view, or a 404. */
+/** Resolves /[username] and renders the page for that library, the view of someone you blocked, or a 404. */
 export function ProfilePage({ tab, children }: { tab?: string; children: (ctx: { lib: Library; owner: boolean; u: string; summary: ProfileSummary | null; onAccessChange: () => void }) => ReactNode }) {
   const { username } = useParams<{ username: string }>();
   const { lib, owner, status } = useProfile(username);
@@ -53,7 +53,7 @@ export function ProfilePage({ tab, children }: { tab?: string; children: (ctx: {
   if (!lib)
     return (
       <Screen>
-        <NotFoundBlock title="No one here by that name." body="Check the link, or the profile may be private." />
+        <NotFoundBlock title="No one here by that name." body="Check the link and try again." />
       </Screen>
     );
   const u = lib.user.username;

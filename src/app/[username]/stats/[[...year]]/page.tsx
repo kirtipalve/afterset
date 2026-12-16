@@ -15,7 +15,7 @@ export default function StatsPage() {
   if (!lib || (raw && (!/^\d{4}$/.test(raw) || params.year!.length > 1)))
     return (
       <Screen>
-        <NotFoundBlock {...(!lib ? { title: "No one here by that name.", body: "Check the link, or the profile may be private." } : {})} />
+        <NotFoundBlock {...(!lib ? { title: "No one here by that name.", body: "Check the link and try again." } : {})} />
       </Screen>
     );
   return (

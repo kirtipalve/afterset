@@ -2,8 +2,8 @@
 
 /**
  * Following, blocking, username search and companion tags. Every call goes to a Supabase function
- * (supabase/migrations/20261215_social.sql), which enforces the rules: privacy, blocks, ownership,
- * duplicates. Nothing here is trusted for security.
+ * (supabase/migrations/20261215_social.sql), which enforces the rules: blocks, ownership, duplicates.
+ * Every profile is public and following is direct: there are no follow requests. Nothing here is trusted for security.
  *
  * Social features need an account. The demo and local mode have none, so `socialAvailable` is false
  * there and the UI hides these features.
@@ -12,7 +12,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { getSupabase, supabaseConfigured } from "./providers/supabase";
 import { useStore } from "./store";
 
-export type Relation = "self" | "following" | "requested" | "none";
+export type Relation = "self" | "following" | "none";
 
 export interface UserCard {
   id: string;
@@ -31,10 +31,6 @@ export interface ProfileSummary extends UserCard {
   following: number;
   /** You blocked them. */
   blocked: boolean;
-}
-
-export interface FollowRequest extends UserCard {
-  requestedAt: string;
 }
 
 export interface TagRequest {
@@ -93,21 +89,16 @@ export const social = {
   async list(userId: string, which: "followers" | "following", q = "", offset = 0): Promise<UserCard[]> {
     return (await rpc("list_follows", { target: userId, which, q, lim: PAGE, off: offset })).map(card);
   },
-  /** Returns the new relation: following (public account) or requested (private). */
   async follow(userId: string): Promise<Relation> {
-    const status = await rpc<string>("follow_user", { target: userId });
-    return status === "accepted" ? "following" : "requested";
+    await rpc<string>("follow_user", { target: userId });
+    return "following";
   },
   unfollow: (userId: string) => rpc<void>("unfollow_user", { target: userId }),
-  respondFollow: (userId: string, accept: boolean) => rpc<void>("respond_follow_request", { requester: userId, accept }),
   removeFollower: (userId: string) => rpc<void>("remove_follower", { follower: userId }),
   block: (userId: string) => rpc<void>("block_user", { target: userId }),
   unblock: (userId: string) => rpc<void>("unblock_user", { target: userId }),
   async blocked(): Promise<UserCard[]> {
     return (await rpc("blocked_users")).map(card);
-  },
-  async followRequests(): Promise<FollowRequest[]> {
-    return (await rpc("follow_requests", { lim: 100, off: 0 })).map((r) => ({ ...card(r), requestedAt: r.requested_at as string }));
   },
   async tagRequests(): Promise<TagRequest[]> {
     return (await rpc("companion_requests", { lim: 100, off: 0 })).map((r) => ({
@@ -142,11 +133,11 @@ export function useSocialAvailable(): boolean {
   return supabaseConfigured && signedIn && mode === "cloud";
 }
 
-/** Social features that work without signing in: reading public profiles, follower lists and companions. */
+/** Social features that work without signing in: reading profiles, follower lists and companions. */
 export const socialReadable = supabaseConfigured;
 
-// Pending requests, for the badge on Profile. Shared by every component that shows it.
-let counts = { follows: 0, tags: 0 };
+// Tags waiting for your answer, for the badge on Profile. Shared by every component that shows it.
+let counts = { tags: 0 };
 const listeners = new Set<() => void>();
 let inflight: Promise<void> | null = null;
 
@@ -155,8 +146,8 @@ export function refreshSocialCounts(): Promise<void> {
   inflight = rpc("social_counts")
     .then((rows) => {
       const r = rows[0] ?? {};
-      const next = { follows: (r.follow_requests as number) ?? 0, tags: (r.companion_requests as number) ?? 0 };
-      if (next.follows !== counts.follows || next.tags !== counts.tags) {
+      const next = { tags: (r.companion_requests as number) ?? 0 };
+      if (next.tags !== counts.tags) {
         counts = next;
         listeners.forEach((l) => l());
       }
@@ -168,7 +159,7 @@ export function refreshSocialCounts(): Promise<void> {
   return inflight;
 }
 
-/** Requests waiting for you (follow requests and tags). Refreshes on mount and when the tab regains focus. */
+/** Tags waiting for your answer. Refreshes on mount and when the tab regains focus. */
 export function useSocialCounts() {
   const available = useSocialAvailable();
   const value = useSyncExternalStore(
@@ -186,5 +177,5 @@ export function useSocialCounts() {
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [available]);
-  return available ? value : { follows: 0, tags: 0 };
+  return available ? value : { tags: 0 };
 }

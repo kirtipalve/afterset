@@ -116,7 +116,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
         homeCity: profile.home_city as string,
         pronouns: (profile.pronouns as string) ?? undefined,
         joinedAt: (profile.created_at as string).slice(0, 10),
-        isPublic: profile.is_public as boolean,
+        isPublic: true,
         onboarded: profile.onboarded as boolean,
       },
       artists: artists.map((a) => ({ id: a.id as string, name: a.name as string, genre: a.genre as never, subgenres: a.subgenres as string[], origin: a.origin as string, imageUrl: (a.image_url as string) ?? undefined, hue: a.hue as number, externalIds: a.external_ids as never })),
@@ -213,7 +213,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       if (ids.length) must(await sb.from(table).delete().in("id", ids));
     };
 
-    await up("profiles", [{ id: uid, username: lib.user.username, display_name: lib.user.displayName, bio: lib.user.bio, avatar_url: avatar, home_city: lib.user.homeCity, pronouns: lib.user.pronouns ?? null, favourites: lib.favourites, is_public: lib.user.isPublic !== false, onboarded: !!lib.user.onboarded }]);
+    await up("profiles", [{ id: uid, username: lib.user.username, display_name: lib.user.displayName, bio: lib.user.bio, avatar_url: avatar, home_city: lib.user.homeCity, pronouns: lib.user.pronouns ?? null, favourites: lib.favourites, is_public: true, onboarded: !!lib.user.onboarded }]);
     await add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {} })));
     await add("venues", lib.venues.map((v) => ({ id: v.id, name: v.name, city: v.city, country: v.country, country_code: v.countryCode, lat: v.lat, lng: v.lng, capacity: v.capacity ?? null })));
     await this.writeEvents(lib.events, add);
@@ -291,7 +291,7 @@ export async function loadPublicProfile(username: string): Promise<Library | nul
   return new SupabaseLibraryProvider(sb, "anonymous").loadPublic(username);
 }
 
-/** Whether a username is free (private profiles included). Null when Supabase isn't set up or the check failed. */
+/** Whether a username is free. Null when Supabase isn't set up or the check failed. */
 export async function usernameAvailable(name: string): Promise<boolean | null> {
   const sb = getSupabase();
   if (!sb) return null;

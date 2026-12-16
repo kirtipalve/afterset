@@ -112,8 +112,6 @@ export function useProfile(username: string): { lib: Library | null; owner: bool
   if (!store.ready) return { lib: null, owner: false, status: "loading" };
   if (mine) {
     const owner = store.signedIn;
-    // A private profile is only visible to its owner
-    if (!owner && store.lib.user.isPublic === false) return { lib: null, owner: false, status: "missing" };
     return { lib: store.lib, owner, status: "ok" };
   }
   if (!supabaseConfigured) return { lib: null, owner: false, status: "missing" };

@@ -50,15 +50,13 @@ To start signed out again: Settings → Account → Sign out.
 
 ## People (needs Supabase and two Google accounts; not in the demo)
 
-- [ ] Your profile: follower and following counts, Find people, Requests
-- [ ] Find people: partial username matches; names and bios don't match; Follow, Following and Requested buttons
-- [ ] Follow a public profile: Following at once, count goes up; tap Following to unfollow
-- [ ] Follow a private profile: Requested; their profile shows "This account is private" and no diary
-- [ ] The private account sees a dot on Profile and the request in Requests; Accept shows the diary to the follower; Decline doesn't
-- [ ] Followers and following lists: search, Follow and unfollow from the list; disabled on a private profile you don't follow
+- [ ] Your profile: follower and following counts, Find people, Tags
+- [ ] Find people: partial username matches; names and bios don't match; Follow and Following buttons
+- [ ] Follow anyone: Following at once, count goes up, no request; tap Following to unfollow
+- [ ] Followers and following lists: search, Follow and unfollow from the list
 - [ ] ⋯ on a follower's profile: Remove from your followers
-- [ ] Block from ⋯: follows and tags between you disappear; they get "No one here by that name" on your profile; Settings → Privacy lists them; Unblock
+- [ ] Block from ⋯: follows and tags between you disappear; you see "You blocked this account"; they get "No one here by that name" on your profile; Settings → Privacy lists them; Unblock
 - [ ] Log a show → More details → Went with (Afterset people): pick a username, save, "Tag sent"
-- [ ] The tagged person: Requests shows the show, date and city; Accept puts their username on the entry, Decline doesn't; nothing is added to their diary
+- [ ] The tagged person: a dot on Profile; Tags shows the show, date and city; Accept puts their username on the entry, Decline doesn't; nothing is added to their diary
 - [ ] Entry page: owner can tag more people and cancel pending tags; the tagged person can Remove me; others only see accepted tags
-- [ ] Settings → Privacy: switching public and private changes the hint; going public accepts waiting requests
+- [ ] Settings → Privacy: says the profile is public; no switch

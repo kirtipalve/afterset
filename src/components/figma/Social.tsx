@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { refreshSocialCounts, social, socialReadable, useSocialAvailable, useSocialCounts, PAGE, type Companion, type FollowRequest, type ProfileSummary, type Relation, type TagRequest, type UserCard } from "@/lib/social";
+import { refreshSocialCounts, social, socialReadable, useSocialAvailable, useSocialCounts, PAGE, type Companion, type ProfileSummary, type Relation, type TagRequest, type UserCard } from "@/lib/social";
 import { useStore } from "@/lib/store";
 import { Dialog, dark, field, light, toolbar } from "./kit";
 
@@ -50,8 +50,8 @@ function useAct() {
   return { busy, act };
 }
 
-/** Follow / Following / Requested. Clicking Following unfollows; clicking Requested cancels the request. */
-export function FollowButton({ user, onChange, size = "sm" }: { user: Pick<UserCard, "id" | "username" | "relation" | "isPublic">; onChange?: (r: Relation) => void; size?: "sm" | "md" }) {
+/** Follow / Following. Following is direct; clicking Following unfollows. */
+export function FollowButton({ user, onChange, size = "sm" }: { user: Pick<UserCard, "id" | "username" | "relation">; onChange?: (r: Relation) => void; size?: "sm" | "md" }) {
   const available = useSocialAvailable();
   const { busy, act } = useAct();
   const [relation, setRelation] = useState(user.relation);
@@ -71,9 +71,9 @@ export function FollowButton({ user, onChange, size = "sm" }: { user: Pick<UserC
     );
   return (
     <button type="button" disabled={busy} className={cls(true)} aria-pressed="true"
-      aria-label={relation === "following" ? `Following @${user.username}. Unfollow` : `Requested to follow @${user.username}. Cancel request`}
+      aria-label={`Following @${user.username}. Unfollow`}
       onClick={async () => { if ((await act(() => social.unfollow(user.id))) !== undefined) set("none"); }}>
-      {relation === "following" ? "Following" : "Requested"}
+      Following
     </button>
   );
 }
@@ -159,43 +159,23 @@ export function FindPeopleDialog({ close }: { close: () => void }) {
 
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-/** Follow requests and companion tags waiting for an answer. */
-export function RequestsDialog({ close }: { close: () => void }) {
-  const [follows, setFollows] = useState<FollowRequest[] | null>(null);
+/** Companion tags waiting for an answer. */
+export function TagsDialog({ close }: { close: () => void }) {
   const [tags, setTags] = useState<TagRequest[] | null>(null);
   const [error, setError] = useState("");
   const { busy, act } = useAct();
   useEffect(() => {
-    social.followRequests().then(setFollows, (e) => setError((e as Error).message));
     social.tagRequests().then(setTags, (e) => setError((e as Error).message));
   }, []);
-  const loading = follows === null || tags === null;
   return (
-    <Dialog title="Requests" close={close}>
-      {error && <p role="alert" className="text-sm text-[#f6b4c8]">{error}</p>}
-      {loading && !error && <p className="text-sm text-muted">Loading…</p>}
-      {!loading && !follows!.length && !tags!.length && <p className="text-sm text-muted">Nothing waiting for you.</p>}
-      {!!follows?.length && (
-        <section aria-labelledby="req-follow">
-          <h3 id="req-follow" className="mt-1 font-strong text-[12px] font-bold tracking-[.6px] text-ice uppercase">Want to follow you</h3>
-          <ul className="mt-1 grid">
-            {follows.map((p) => (
-              <PersonRow key={p.id} user={p}>
-                <div className="flex gap-1.5">
-                  <button type="button" disabled={busy} className={lightSm} aria-label={`Accept @${p.username}`}
-                    onClick={async () => { if ((await act(() => social.respondFollow(p.id, true), `@${p.username} can now see your diary`)) !== undefined) setFollows((l) => l!.filter((x) => x.id !== p.id)); }}>Accept</button>
-                  <button type="button" disabled={busy} className={darkSm} aria-label={`Decline @${p.username}`}
-                    onClick={async () => { if ((await act(() => social.respondFollow(p.id, false))) !== undefined) setFollows((l) => l!.filter((x) => x.id !== p.id)); }}>Decline</button>
-                </div>
-              </PersonRow>
-            ))}
-          </ul>
-        </section>
-      )}
+    <Dialog title="Tags" close={close}>
+      <p className="-mt-1 text-[13px] text-muted">When someone says you went to a show with them, it waits here for you.</p>
+      {error && <p role="alert" className="mt-3 text-sm text-[#f6b4c8]">{error}</p>}
+      {tags === null && !error && <p className="mt-3 text-sm text-muted">Loading…</p>}
+      {tags?.length === 0 && <p className="mt-3 text-sm text-muted">Nothing waiting for you.</p>}
       {!!tags?.length && (
-        <section aria-labelledby="req-tags" className="mt-4">
-          <h3 id="req-tags" className="font-strong text-[12px] font-bold tracking-[.6px] text-ice uppercase">Tagged you at a show</h3>
-          <ul className="mt-1 grid gap-1">
+        <section aria-label="Tags waiting for you" className="mt-2">
+          <ul className="grid gap-1">
             {tags.map((t) => (
               <li key={t.tagId} className="flex items-center gap-3 py-2">
                 <PersonAvatar user={t.tagger} />
@@ -224,16 +204,16 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
 /**
  * The profile's social bar: follower and following counts (each opens a searchable list), Follow,
- * and an options menu (remove follower, block). On your own profile: Find people and Requests.
+ * and an options menu (remove follower, block). On your own profile: Find people and Tags.
  */
 export function ProfileSocial({ summary, owner, onAccessChange }: { summary: ProfileSummary; owner: boolean; onAccessChange?: () => void }) {
   const available = useSocialAvailable();
   const counts = useSocialCounts();
   const [s, setS] = useState(summary);
-  const [open, setOpen] = useState<null | "followers" | "following" | "find" | "requests" | "options">(null);
+  const [open, setOpen] = useState<null | "followers" | "following" | "find" | "tags" | "options">(null);
   const { busy, act } = useAct();
   useEffect(() => setS(summary), [summary]);
-  const waiting = counts.follows + counts.tags;
+  const waiting = counts.tags;
   const canList = s.canView;
   const countBtn = "inline-flex min-h-11 items-center gap-1 rounded-md text-[13px] text-muted hover:text-ink disabled:cursor-default disabled:hover:text-muted";
 
@@ -250,8 +230,8 @@ export function ProfileSocial({ summary, owner, onAccessChange }: { summary: Pro
         {owner && available && (
           <>
             <button type="button" className={darkSm} onClick={() => setOpen("find")}>Find people</button>
-            <button type="button" className={`${waiting ? lightSm : darkSm} gap-1.5`} onClick={() => setOpen("requests")}>
-              Requests{waiting > 0 && <span className="rounded-full bg-[#2b2130] px-1.5 text-[11px] text-ice">{waiting}<span className="sr-only"> waiting</span></span>}
+            <button type="button" className={`${waiting ? lightSm : darkSm} gap-1.5`} onClick={() => setOpen("tags")}>
+              Tags{waiting > 0 && <span className="rounded-full bg-[#2b2130] px-1.5 text-[11px] text-ice">{waiting}<span className="sr-only"> waiting</span></span>}
             </button>
           </>
         )}
@@ -259,8 +239,6 @@ export function ProfileSocial({ summary, owner, onAccessChange }: { summary: Pro
           <FollowButton user={s} size="sm" onChange={(r) => {
             const was = s.relation;
             setS((x) => ({ ...x, relation: r, followers: x.followers + (r === "following" ? 1 : 0) - (was === "following" ? 1 : 0) }));
-            // Following or leaving a private profile changes what you may see: load it again.
-            if (!s.isPublic && (was === "following" || r === "following")) onAccessChange?.();
           }} />
         )}
         {!owner && available && (
@@ -271,7 +249,7 @@ export function ProfileSocial({ summary, owner, onAccessChange }: { summary: Pro
       {open === "followers" && <PeopleDialog title={`Followers of @${s.username}`} empty="No followers yet." load={(q, off) => social.list(s.id, "followers", q, off)} close={() => setOpen(null)} />}
       {open === "following" && <PeopleDialog title={`@${s.username} follows`} empty="Not following anyone yet." load={(q, off) => social.list(s.id, "following", q, off)} close={() => setOpen(null)} />}
       {open === "find" && <FindPeopleDialog close={() => setOpen(null)} />}
-      {open === "requests" && <RequestsDialog close={() => { setOpen(null); void refreshSocialCounts(); }} />}
+      {open === "tags" && <TagsDialog close={() => { setOpen(null); void refreshSocialCounts(); }} />}
       {open === "options" && (
         <Dialog title={`@${s.username}`} close={() => setOpen(null)}>
           <div className="grid gap-2">
@@ -298,9 +276,8 @@ export function ProfileSocial({ summary, owner, onAccessChange }: { summary: Pro
   );
 }
 
-/** Shown instead of a private profile's diary to people who aren't approved followers. */
+/** Shown instead of a profile's diary when you have blocked them. */
 export function LockedProfile({ summary, onAccessChange }: { summary: ProfileSummary; onAccessChange?: () => void }) {
-  const available = useSocialAvailable();
   return (
     <div className="mx-auto max-w-[560px] py-6">
       <div className="flex items-center gap-5">
@@ -312,16 +289,8 @@ export function LockedProfile({ summary, onAccessChange }: { summary: ProfileSum
       </div>
       <ProfileSocial summary={summary} owner={false} onAccessChange={onAccessChange} />
       <div className="mt-6 rounded-[18px] bg-panel p-6">
-        <h2 className="font-heavy text-[20px] font-extrabold">{summary.blocked ? "You blocked this account" : "This account is private"}</h2>
-        <p className="mt-2 text-[14px] text-muted">
-          {summary.blocked
-            ? "Unblock them from the ⋯ menu to see their profile again."
-            : summary.relation === "requested"
-              ? "Your request is waiting. Once it’s accepted you’ll see their shows."
-              : available
-                ? "Follow to ask to see their shows. They’ll need to accept."
-                : "Sign in and follow to ask to see their shows."}
-        </p>
+        <h2 className="font-heavy text-[20px] font-extrabold">You blocked this account</h2>
+        <p className="mt-2 text-[14px] text-muted">Unblock them from the ⋯ menu to see their profile again.</p>
       </div>
     </div>
   );
@@ -462,6 +431,18 @@ export function EntryCompanions({ attendanceId, owner }: { attendanceId: string;
 }
 
 /** Settings → Privacy: the accounts you've blocked, with Unblock. */
+/** Settings → Privacy: every profile is public. */
+export function PublicProfileNote() {
+  return (
+    <div className="font-regular">
+      <h4 className="font-strong text-[13px] font-bold">Your profile is public</h4>
+      <p className="mt-1 text-[13px] text-muted">
+        Anyone can see your diary, reviews, photos, stats and public lists, and anyone signed in can follow you. Lists you mark as private stay visible only to you.
+      </p>
+    </div>
+  );
+}
+
 export function BlockedAccounts() {
   const available = useSocialAvailable();
   const [list, setList] = useState<UserCard[] | null>(null);
@@ -488,14 +469,13 @@ export function BlockedAccounts() {
   );
 }
 
-/** A dot on Profile in the navigation while requests are waiting. */
+/** A dot on Profile in the navigation while tags are waiting. */
 export function RequestsDot() {
-  const { follows, tags } = useSocialCounts();
-  const n = follows + tags;
+  const { tags: n } = useSocialCounts();
   if (!n) return null;
   return (
     <span className="absolute top-2 left-[calc(50%+6px)] size-2.5 rounded-full bg-[#f6b4c8] ring-2 ring-[#131f2b] sm:top-1.5 sm:left-8">
-      <span className="sr-only">{plural(n, "request", "requests")} waiting</span>
+      <span className="sr-only">{plural(n, "tag", "tags")} waiting</span>
     </span>
   );
 }

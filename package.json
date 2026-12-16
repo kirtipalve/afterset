@@ -10,7 +10,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "verify:seed": "tsx scripts/verify-seed.ts",
-    "test:db": "node scripts/db-test/social.test.mjs && node scripts/db-test/social.test.mjs fresh"
+    "test:db": "node scripts/db-test/social.test.mjs && node scripts/db-test/social.test.mjs fresh && node scripts/db-test/social.test.mjs upgrade"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",

@@ -2,9 +2,9 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { BlockedAccounts } from "@/components/figma/Social";
+import { BlockedAccounts, PublicProfileNote } from "@/components/figma/Social";
 import { RequireSignIn, Screen } from "@/components/Shell";
-import { Avatar, Btn, Field, Icon, PageHead, TextArea, Toggle } from "@/components/ui";
+import { Avatar, Btn, Field, Icon, PageHead, TextArea } from "@/components/ui";
 import { LocalLibraryProvider } from "@/lib/providers/local";
 import { getEntries } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
@@ -182,15 +182,7 @@ function Settings() {
           {show("Privacy") && (
             <div className="settings-block">
               <h3>{PANEL_TITLE["Privacy"]}</h3>
-            <Toggle
-              title="Public profile"
-              hint={lib.user.isPublic !== false ? "Anyone can see your diary, lists and stats, and follow you" : "Private: only people you approve can see your diary. Others see your name, photo and follower counts, and can ask to follow"}
-              checked={lib.user.isPublic !== false}
-              onChange={(v) => {
-                store.updateProfile({ isPublic: v });
-                store.toast(v ? "Profile is public" : "Profile is private", "ok", v ? "Pending follow requests were accepted." : "New followers will need your approval.");
-              }}
-            />
+            <PublicProfileNote />
             <BlockedAccounts />
             </div>
           )}

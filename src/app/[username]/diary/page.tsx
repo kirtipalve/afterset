@@ -13,7 +13,7 @@ export default function DiaryPage() {
   if (!lib)
     return (
       <Screen>
-        <NotFoundBlock title="No one here by that name." body="Check the link, or the profile may be private." />
+        <NotFoundBlock title="No one here by that name." body="Check the link and try again." />
       </Screen>
     );
   return (

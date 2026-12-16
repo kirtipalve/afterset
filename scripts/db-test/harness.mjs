@@ -21,7 +21,8 @@ export async function makeDb(sqlFiles) {
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;
   `);
-  for (const f of sqlFiles) {
+  /** Runs a .sql file (or a SQL string) as the database owner, with a readable error. */
+  db.applyFile = async (f) => {
     const sql = typeof f === "string" && f.endsWith(".sql") ? readFileSync(f, "utf8") : f;
     try {
       await db.exec(sql);
@@ -29,7 +30,8 @@ export async function makeDb(sqlFiles) {
       const pos = Number(e.position) || 0;
       throw new Error(`${String(f).slice(-60)}: ${e.message}${pos ? `\n  near: ${sql.slice(Math.max(0, pos - 120), pos + 60).replace(/\n/g, " ")}` : ""}${e.where ? `\n  where: ${e.where}` : ""}`);
     }
-  }
+  };
+  for (const f of sqlFiles) await db.applyFile(f);
   return db;
 }
 
