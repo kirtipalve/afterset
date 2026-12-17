@@ -36,6 +36,14 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - No statistics revealed on the opening slide; Slide 2 handles attendance numbers.
 - User can advance immediately. Respect reduced-motion and mobile readability.
 
+### 3. Wrapped slide 2 — You Showed Up — APPROVED
+
+- Main reveal: **YOU SHOWED UP.** followed by the dynamically calculated number of attended live music events, e.g. **24 TIMES.**
+- Motion: count up to the total, enlarge the number, subtly pulse/light the background, then introduce a breakdown of concerts, DJ sets and festivals **only when event-type data supports it reliably**.
+- Keep the animated adaptive aura and selected Wrapped typography; maintain readability and mobile-safe composition.
+- Count a festival as one primary event, not one event plus each individual festival set. Never fabricate breakdown values.
+- This records approval of the previously discussed Slide 2 concept; no further design changes requested.
+
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The two items above are approved as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The three items above are approved as **design decisions**; implementation and testing status are separate.
