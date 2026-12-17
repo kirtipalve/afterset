@@ -85,6 +85,8 @@ interface StoreValue {
   logExperience: (input: LogInput) => Promise<string>;
   updateReview: (attendanceId: string, patch: Partial<Omit<Review, "id" | "attendanceId">>) => void;
   updateAttendance: (attendanceId: string, patch: Partial<Pick<Attendance, "friendIds" | "performanceIds" | "status" | "ticket" | "liked" | "tags" | "sets" | "coverPhotoId">>) => void;
+  /** Moves a show to another date. A multi-day event keeps its length. */
+  setEventDate: (eventId: string, startDate: string) => void;
   setFriendsByName: (attendanceId: string, names: string[]) => void;
   saveList: (list: Partial<ShowList> & { title: string }) => ShowList;
   deleteList: (id: string) => void;
@@ -232,6 +234,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dirty.current = true;
     setLib((l) => fn(l));
   }, []);
+
+  // Artist photos from Spotify, for covers: fill in artists that have none, in the background.
+  // Names Spotify has no exact match for are skipped for a week. Without Spotify keys this does nothing.
+  const artistCount = lib.artists.length;
+  const photoLookup = useRef(false);
+  useEffect(() => {
+    if (!ready || photoLookup.current) return;
+    const MISS_KEY = "afterset:spotify-miss";
+    const WEEK = 7 * 24 * 3600 * 1000;
+    let misses: Record<string, number> = {};
+    try { misses = JSON.parse(localStorage.getItem(MISS_KEY) ?? "{}"); } catch {}
+    const todo = libRef.current.artists.filter((a) => !a.imageUrl && !(Date.now() - (misses[a.name.toLowerCase()] ?? 0) < WEEK));
+    if (!todo.length) return;
+    photoLookup.current = true;
+    let stop = false;
+    void (async () => {
+      for (let i = 0; i < todo.length && !stop; i += 20) {
+        const batch = todo.slice(i, i + 20);
+        const res = await fetch("/api/artists/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ artists: batch.map((a) => ({ name: a.name, spotifyId: a.externalIds?.spotify })) }) }).catch(() => null);
+        const body = res?.ok ? ((await res.json()) as { matches: Record<string, { spotifyId: string; imageUrl: string } | null>; configured: boolean; error?: string }) : null;
+        if (!body?.configured) break;
+        const found = Object.entries(body.matches).filter((e): e is [string, { spotifyId: string; imageUrl: string }] => !!e[1]);
+        for (const [name, m] of Object.entries(body.matches)) if (!m) misses[name.toLowerCase()] = Date.now();
+        try { localStorage.setItem(MISS_KEY, JSON.stringify(misses)); } catch {}
+        if (found.length && !stop) {
+          const byName = new Map(found.map(([n, m]) => [n.toLowerCase(), m]));
+          mutate((l) => ({
+            ...l,
+            artists: l.artists.map((a) => {
+              const m = !a.imageUrl ? byName.get(a.name.trim().toLowerCase()) : undefined;
+              return m ? { ...a, imageUrl: m.imageUrl, externalIds: { ...a.externalIds, spotify: a.externalIds?.spotify ?? m.spotifyId } } : a;
+            }),
+          }));
+        }
+        if (body.error) break; // Spotify busy or refusing: try again on a later visit
+      }
+      photoLookup.current = false;
+    })();
+    return () => { stop = true; photoLookup.current = false; };
+  }, [ready, artistCount, mutate]);
 
   const ensureFriend = (l: Library, name: string): [Library, string] => {
     const existing = l.friends.find((f) => f.name.toLowerCase() === name.trim().toLowerCase());
@@ -437,6 +479,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       updateAttendance: (attendanceId, patch) =>
         mutate((l) => ({ ...l, attendances: l.attendances.map((a) => (a.id === attendanceId ? { ...a, ...patch } : a)) })),
+      setEventDate: (eventId, startDate) =>
+        mutate((l) => ({
+          ...l,
+          events: l.events.map((e) => {
+            if (e.id !== eventId || e.startDate === startDate) return e;
+            const day = 86400000;
+            const len = e.endDate ? Math.round((Date.parse(e.endDate) - Date.parse(e.startDate)) / day) : 0;
+            const endDate = e.endDate ? new Date(Date.parse(startDate) + len * day).toISOString().slice(0, 10) : undefined;
+            return { ...e, startDate, ...(endDate ? { endDate } : {}) };
+          }),
+        })),
       setFriendsByName: (attendanceId, names) =>
         mutate((l0) => {
           let l = l0;

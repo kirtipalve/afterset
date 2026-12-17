@@ -49,6 +49,18 @@ export class SupabaseLibraryProvider implements LibraryProvider {
   readonly kind = "supabase" as const;
   private known = { attendances: new Set<string>(), photos: new Set<string>(), bucket: new Set<string>(), friends: new Set<string>(), reviews: new Set<string>(), lists: new Set<string>() };
   private running: Promise<void> | null = null;
+  /**
+   * Events and artists as last loaded or saved. Catalogue rows are only added when missing, so
+   * edits to existing ones (an entry's date, an artist's photo) are written as updates. Row-level
+   * security lets those updates change only rows this person created; others are left alone.
+   */
+  private saved = { events: new Map<string, string>(), artists: new Map<string, string>() };
+  private remember(lib: Library) {
+    this.saved = {
+      events: new Map(lib.events.map((e) => [e.id, JSON.stringify(e)])),
+      artists: new Map(lib.artists.map((a) => [a.id, JSON.stringify(a)])),
+    };
+  }
   /** data: URL → Storage URL, so images from local mode are uploaded once. */
   private uploaded = new Map<string, string>();
   private pending: Library | null = null;
@@ -63,7 +75,9 @@ export class SupabaseLibraryProvider implements LibraryProvider {
   async load(): Promise<Library | null> {
     const profile = must(await this.sb.from("profiles").select("*").eq("id", this.userId).maybeSingle()) as Row | null;
     if (!profile) return null;
-    return this.loadFor(profile, true);
+    const lib = await this.loadFor(profile, true);
+    this.remember(lib);
+    return lib;
   }
 
   async loadPublic(username: string): Promise<Library | null> {
@@ -217,6 +231,16 @@ export class SupabaseLibraryProvider implements LibraryProvider {
     await add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {} })));
     await add("venues", lib.venues.map((v) => ({ id: v.id, name: v.name, city: v.city, country: v.country, country_code: v.countryCode, lat: v.lat, lng: v.lng, capacity: v.capacity ?? null })));
     await this.writeEvents(lib.events, add);
+    // Edits to events and artists that already existed
+    const changed = <T extends { id: string }>(rows: T[], saved: Map<string, string>) => rows.filter((r) => saved.has(r.id) && saved.get(r.id) !== JSON.stringify(r));
+    for (const e of changed(lib.events, this.saved.events)) {
+      const row: Row = { name: e.name, type: e.type, start_date: e.startDate, end_date: e.endDate ?? null, tour: e.tour ?? null, image_url: e.imageUrl ?? null };
+      if (!e.venueId && e.place && this.optionalVenues) Object.assign(row, { city: e.place.city, country: e.place.country, country_code: e.place.countryCode, lat: e.place.lat, lng: e.place.lng });
+      must(await sb.from("events").update(row).eq("id", e.id));
+    }
+    for (const a of changed(lib.artists, this.saved.artists)) {
+      must(await sb.from("artists").update({ image_url: a.imageUrl ?? null, external_ids: a.externalIds ?? {} }).eq("id", a.id));
+    }
     await add("performances", lib.performances.map((p) => ({ id: p.id, event_id: p.eventId, artist_id: p.artistId, day: p.day ?? null, stage: p.stage ?? null, start_time: p.startTime ?? null, is_headliner: !!p.isHeadliner })));
     await up("friends", lib.friends.map((f) => ({ id: f.id, user_id: uid, name: f.name, handle: f.handle ?? null, hue: f.hue })));
     await up("attendances", lib.attendances.map((a) => ({ id: a.id, user_id: uid, event_id: a.eventId, status: a.status, ticket: a.ticket ?? null, created_at: a.createdAt, liked: !!a.liked, tags: a.tags ?? [], set_notes: a.sets ?? {}, cover_photo_id: a.coverPhotoId ?? null })));
@@ -254,6 +278,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
     await del("bucket_list", gone(this.known.bucket, lib.bucketList.map((b) => b.id)));
     await del("friends", gone(this.known.friends, lib.friends.map((f) => f.id)));
     await del("lists", gone(this.known.lists, lib.lists.map((l) => l.id)));
+    this.remember(lib);
     this.known = {
       attendances: new Set(attIds),
       photos: new Set(lib.photos.map((p) => p.id)),

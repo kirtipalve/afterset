@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { Loading, NotFoundBlock, Screen } from "@/components/Shell";
 import { Btn, ShowRow, StatStrip, monoDate, toneFor } from "@/components/ui";
+import { largeArtistImage } from "@/lib/artistImage";
 import { catalog } from "@/lib/providers/catalog";
 import { getCollection, getPlanned } from "@/lib/selectors";
 import { fmtRating } from "@/lib/stats";
@@ -31,8 +32,13 @@ export default function ArtistPage() {
   return (
     <Screen>
       <div className="entity-hero">
-        <div className={cn("artist-photo", `tone-${toneFor(artist.name)}`)} aria-hidden="true">
-          <span>{initials(artist.name)}</span>
+        <div className={cn("artist-photo", `tone-${toneFor(artist.name)}`)} aria-hidden="true" style={artist.imageUrl ? { overflow: "hidden" } : undefined}>
+          {artist.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={largeArtistImage(artist.imageUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            <span>{initials(artist.name)}</span>
+          )}
         </div>
         <div>
           <h1>{artist.name}</h1>

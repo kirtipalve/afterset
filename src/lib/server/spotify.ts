@@ -24,6 +24,8 @@ export interface SpotifyArtist {
   name: string;
   /** A small profile image (Spotify CDN), if the artist has one. */
   imageUrl?: string;
+  /** The largest profile image, for covers. */
+  largeImageUrl?: string;
   url: string;
 }
 
@@ -103,6 +105,27 @@ function pickImage(images: RawArtist["images"]) {
   return (sorted.find((i) => (i.width ?? 0) >= 64) ?? sorted[0]).url;
 }
 
+/** The largest image there is. */
+function pickLarge(images: RawArtist["images"]) {
+  if (!images?.length) return undefined;
+  return [...images].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0].url;
+}
+
+/** Names compared without case, spaces or punctuation ("BUNT." and "Bunt" match). */
+export const sameName = (a: string, b: string) => {
+  const k = (s: string) => s.normalize("NFKD").toLowerCase().replace(/&/g, "and").replace(/[^\p{L}\p{N}]+/gu, "");
+  return k(a) !== "" && k(a) === k(b);
+};
+
+/**
+ * The Spotify artist for a name in someone's diary: the one with that Spotify id if known,
+ * else the most popular result whose name matches exactly. No match means no photo, rather than a guess.
+ */
+export async function matchArtist(name: string, spotifyId?: string): Promise<SpotifyArtist | null> {
+  const results = await searchArtists(name);
+  return (spotifyId && results.find((a) => a.spotifyId === spotifyId)) || results.find((a) => sameName(a.name, name)) || null;
+}
+
 export async function searchArtists(query: string): Promise<SpotifyArtist[]> {
   const q = query.trim().replace(/\s+/g, " ").slice(0, 100);
   if (q.length < 2) return [];
@@ -142,7 +165,7 @@ export async function searchArtists(query: string): Promise<SpotifyArtist[]> {
   const body = (await res.json()) as { artists?: { items?: (RawArtist | null)[] } };
   const artists: SpotifyArtist[] = (body.artists?.items ?? [])
     .filter((a): a is RawArtist => !!a?.id && !!a.name)
-    .map((a) => ({ spotifyId: a.id, name: a.name, imageUrl: pickImage(a.images), url: a.external_urls?.spotify ?? `https://open.spotify.com/artist/${a.id}` }));
+    .map((a) => ({ spotifyId: a.id, name: a.name, imageUrl: pickImage(a.images), largeImageUrl: pickLarge(a.images), url: a.external_urls?.spotify ?? `https://open.spotify.com/artist/${a.id}` }));
 
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
   cache.set(key, { at: Date.now(), artists });

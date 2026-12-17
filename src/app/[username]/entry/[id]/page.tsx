@@ -302,8 +302,13 @@ function EditEntry({ e, lib, onDone }: { e: Entry; lib: Library; onDone: () => v
   const [seen, setSeen] = useState(e.attendance.performanceIds);
   const [sets, setSets] = useState<Record<string, SetNote>>(e.attendance.sets ?? {});
   const [rateSets, setRateSets] = useState(Object.keys(e.attendance.sets ?? {}).length > 0);
+  const [date, setDate] = useState(e.event.startDate);
+  const [dateError, setDateError] = useState("");
 
   const save = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setDateError("Choose a date.");
+    if (attended && date > todayISO()) return setDateError("A show you went to can’t be in the future. Change the date, or keep it as Going.");
+    if (date !== e.event.startDate) store.setEventDate(e.event.id, date);
     const cleanSets: Record<string, SetNote> = {};
     if (rateSets) for (const pid of seen) if (sets[pid]?.rating || sets[pid]?.note?.trim()) cleanSets[pid] = { rating: sets[pid].rating, note: sets[pid].note?.trim() || undefined };
     store.updateAttendance(e.attendance.id, {
@@ -332,6 +337,11 @@ function EditEntry({ e, lib, onDone }: { e: Entry; lib: Library; onDone: () => v
         </div>
       </div>
       <div className="form-stack">
+        <label className="ps-field">
+          <span>{e.event.endDate && e.event.endDate !== e.event.startDate ? "FIRST DAY" : "DATE"}</span>
+          <input type="date" value={date} required max={attended ? todayISO() : undefined} onChange={(ev) => { setDate(ev.target.value); setDateError(""); }} />
+          {dateError && <small role="alert" style={{ color: "#f6b4c8" }}>{dateError}</small>}
+        </label>
         {!attended && past && <Toggle title="I went" hint="Move this from Going to your diary" checked={attended} onChange={setAttended} />}
         {attended && (
           <>

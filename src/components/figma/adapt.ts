@@ -1,3 +1,4 @@
+import { largeArtistImage } from "@/lib/artistImage";
 import { placeholderArt } from "@/lib/placeholderArt";
 import type { Entry, Library } from "@/lib/types";
 import { format, toDate, type Show } from "./kit";
@@ -21,7 +22,7 @@ function artwork(e: Entry): Pick<Show, "image" | "artSeed" | "color"> {
   if (chosen?.artSeed !== undefined) return { artSeed: chosen.artSeed };
   if (e.event.imageUrl) return { image: e.event.imageUrl };
   const artistPhoto = e.artists.find((a) => a.imageUrl)?.imageUrl;
-  if (artistPhoto) return { image: artistPhoto };
+  if (artistPhoto) return { image: largeArtistImage(artistPhoto) };
   const photo = e.photos.find((p) => p.url);
   if (photo?.url) return { image: photo.url };
   // Interim: the Figma frame photographs (see lib/placeholderArt.ts), then sample-diary crops.

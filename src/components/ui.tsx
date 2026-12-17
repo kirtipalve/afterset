@@ -1,5 +1,6 @@
 "use client";
 
+import { largeArtistImage } from "@/lib/artistImage";
 import { placeholderArt } from "@/lib/placeholderArt";
 import Link from "next/link";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
@@ -150,7 +151,7 @@ export function EntryCover({ entry, size = "md", fluid }: { entry: Entry; size?:
   if (chosen) return <Cover {...common} photo={chosen} />;
   if (entry.event.imageUrl) return <Cover {...common} poster={entry.event.imageUrl} />;
   const artistPhoto = entry.artists.find((a) => a.imageUrl)?.imageUrl;
-  if (artistPhoto) return <Cover {...common} photo={{ url: artistPhoto }} />;
+  if (artistPhoto) return <Cover {...common} photo={{ url: largeArtistImage(artistPhoto) }} />;
   const uploaded = entry.photos.find((p) => p.url);
   if (uploaded) return <Cover {...common} photo={uploaded} />;
   // Interim: the Figma frame photographs stand in until real artwork exists (lib/placeholderArt.ts).
