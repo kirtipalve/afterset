@@ -5,12 +5,13 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ProfilePage } from "@/components/Profile";
 import { NotFoundBlock } from "@/components/Shell";
+import { EditEntry } from "@/components/figma/EditEntry";
 import { EntryFitCheck } from "@/components/figma/FitCheck";
-import { Avatar, Btn, EntryCover, Field, Heart, Icon, StarInput, Stars, TagField, TextArea, Toggle, photoStyle } from "@/components/ui";
+import { Avatar, Btn, EntryCover, Heart, Icon, Stars, photoStyle } from "@/components/ui";
 import { getEntry } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
-import { EVENT_TYPE_LABEL, type Entry, type Library, type SetNote } from "@/lib/types";
-import { cn, fileToDataUrl, fmtDate, fmtRange, todayISO } from "@/lib/util";
+import { EVENT_TYPE_LABEL, type Entry, type Library } from "@/lib/types";
+import { cn, fileToDataUrl, fmtRange } from "@/lib/util";
 
 export default function EntryPage() {
   const { id } = useParams<{ id: string }>();
@@ -259,117 +260,4 @@ function Photos({ e, owner }: { e: Entry; owner: boolean }) {
   );
 }
 
-function EditEntry({ e, lib, onDone }: { e: Entry; lib: Library; onDone: () => void }) {
-  const store = useStore();
-  const past = (e.event.endDate ?? e.event.startDate) <= todayISO();
-  const [attended, setAttended] = useState(e.attendance.status === "attended");
-  const [rating, setRating] = useState(e.review?.rating);
-  const [liked, setLiked] = useState(!!e.attendance.liked);
-  const [body, setBody] = useState(e.review?.body ?? "");
-  const [tags, setTags] = useState(e.attendance.tags ?? []);
-  const [friends, setFriends] = useState(e.friends.map((f) => f.name));
-  const [price, setPrice] = useState(e.attendance.ticket?.price ?? "");
-  const [section, setSection] = useState(e.attendance.ticket?.section ?? "");
-  const lineup = lib.performances.filter((p) => p.eventId === e.event.id);
-  const [seen, setSeen] = useState(e.attendance.performanceIds);
-  const [sets, setSets] = useState<Record<string, SetNote>>(e.attendance.sets ?? {});
-  const [rateSets, setRateSets] = useState(Object.keys(e.attendance.sets ?? {}).length > 0);
-  const [date, setDate] = useState(e.event.startDate);
-  const [dateError, setDateError] = useState("");
-
-  const save = () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setDateError("Choose a date.");
-    if (attended && date > todayISO()) return setDateError("A show you went to can’t be in the future. Change the date, or keep it as Going.");
-    if (date !== e.event.startDate) store.setEventDate(e.event.id, date);
-    const cleanSets: Record<string, SetNote> = {};
-    if (rateSets) for (const pid of seen) if (sets[pid]?.rating || sets[pid]?.note?.trim()) cleanSets[pid] = { rating: sets[pid].rating, note: sets[pid].note?.trim() || undefined };
-    store.updateAttendance(e.attendance.id, {
-      status: attended ? "attended" : "planned",
-      liked,
-      tags,
-      performanceIds: seen,
-      sets: Object.keys(cleanSets).length ? cleanSets : undefined,
-      ticket: { ...(e.attendance.ticket ?? { ticketNo: "" }), price: price || undefined, section: section || undefined },
-    });
-    store.setFriendsByName(e.attendance.id, friends);
-    if (attended) store.updateReview(e.attendance.id, { rating, body: body.trim() || undefined });
-    store.toast("Entry saved", "ok", e.event.name);
-    onDone();
-  };
-
-  return (
-    <div className="narrow-page">
-      <div className="ps-page-head">
-        <div>
-          <span className="ps-kicker">EDIT ENTRY</span>
-          <h1>{e.event.name}</h1>
-          <p>
-            {fmtDate(e.event.startDate)} · {e.venue?.name ?? e.place.city}
-          </p>
-        </div>
-      </div>
-      <div className="form-stack">
-        <label className="ps-field">
-          <span>{e.event.endDate && e.event.endDate !== e.event.startDate ? "FIRST DAY" : "DATE"}</span>
-          <input type="date" value={date} required max={attended ? todayISO() : undefined} onChange={(ev) => { setDate(ev.target.value); setDateError(""); }} />
-          {dateError && <small role="alert" style={{ color: "#f6b4c8" }}>{dateError}</small>}
-        </label>
-        {!attended && past && <Toggle title="I went" hint="Move this from Going to your diary" checked={attended} onChange={setAttended} />}
-        {attended && (
-          <>
-            <div className="entry-rating">
-              <div>
-                <span>YOUR RATING</span>
-                <StarInput value={rating} onChange={setRating} />
-              </div>
-              <Heart on={liked} onClick={() => setLiked(!liked)} />
-            </div>
-            <TextArea label="REVIEW" value={body} onChange={setBody} placeholder="Write about it…" />
-          </>
-        )}
-        {lineup.length > 0 && (
-          <div className="ps-field">
-            <span>{attended ? "SETS YOU SAW" : "SEEING"}</span>
-            <div className="check-list">
-              {lineup.map((p) => {
-                const a = lib.artists.find((x) => x.id === p.artistId);
-                if (!a) return null;
-                const on = seen.includes(p.id);
-                return (
-                  <div key={p.id} className="check-item">
-                    <button type="button" role="checkbox" aria-checked={on} onClick={() => setSeen(on ? seen.filter((x) => x !== p.id) : [...seen, p.id])}>
-                      <i className={on ? "checked" : ""}>{on && <Icon name="check" size={13} />}</i>
-                      <span>
-                        <strong>{a.name}</strong>
-                      </span>
-                    </button>
-                    {rateSets && on && attended && (
-                      <div className="set-rate">
-                        <StarInput size={18} label={`Rating for ${a.name}`} value={sets[p.id]?.rating} onChange={(v) => setSets({ ...sets, [p.id]: { ...sets[p.id], rating: v } })} />
-                        <input placeholder="Note (optional)" aria-label={`Note for ${a.name}`} value={sets[p.id]?.note ?? ""} onChange={(ev) => setSets({ ...sets, [p.id]: { ...sets[p.id], note: ev.target.value } })} />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {attended && <Toggle title="Rate sets" hint="Add individual ratings and notes" checked={rateSets} onChange={setRateSets} />}
-          </div>
-        )}
-        <TagField label="TAGS" values={tags} onChange={setTags} suggestions={[...new Set(lib.attendances.flatMap((a) => a.tags ?? []))]} />
-        <TagField label="WENT WITH" values={friends} onChange={setFriends} suggestions={lib.friends.map((f) => f.name)} placeholder="Add a name…" />
-        <div className="two-fields">
-          <Field label="TICKET PRICE" value={price} onChange={setPrice} />
-          <Field label="SECTION" value={section} onChange={setSection} />
-        </div>
-        <div className="flow-footer">
-          <Btn onClick={onDone}>Cancel</Btn>
-          <Btn primary onClick={save} disabled={lineup.length > 0 && seen.length === 0}>
-            Save entry
-          </Btn>
-        </div>
-      </div>
-    </div>
-  );
-}
 

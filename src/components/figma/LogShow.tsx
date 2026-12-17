@@ -19,13 +19,12 @@ import { getEntries, getPlanned } from "@/lib/selectors";
 import { CITIES } from "@/lib/geo";
 import { useStore, type ArtistPick, type LogInput } from "@/lib/store";
 import type { Library } from "@/lib/types";
-import { fileToDataUrl, todayISO } from "@/lib/util";
-import { Dialog, LogButton, dark, field, light } from "./kit";
+import { todayISO } from "@/lib/util";
+import { Dialog, LogButton, dark, light } from "./kit";
 import { FitCheckPicker } from "./FitCheck";
+import { FieldBox, FormSection, HeartToggle, Label, NameChips, PhotoStrip, Segmented, StarPicker, input as field } from "./FormKit";
 
 const MAX_PHOTOS = 8;
-const label = "grid gap-1 text-sm";
-const hint = "font-normal text-muted";
 
 type Suggestion = ArtistPick & { key: string; source: "yours" | "spotify" | "festival" | "typed" };
 
@@ -96,9 +95,9 @@ function useArtistSearch(query: string, lib: Library, mode: "artist" | "festival
 }
 
 /** A text field with a suggestion list (ARIA 1.2 combobox). Typing is always allowed. */
-function ArtistField({ id, labelText, value, onText, onPick, lib, mode, required, placeholder, clearOnPick, describedBy }: {
+function ArtistField({ id, labelText, value, onText, onPick, lib, mode, required, placeholder, clearOnPick, describedBy, optional, image }: {
   id: string; labelText: ReactNode; value: string; onText: (v: string) => void; onPick: (s: ArtistPick) => void; lib: Library;
-  mode: "artist" | "festival"; required?: boolean; placeholder?: string; clearOnPick?: boolean; describedBy?: string;
+  mode: "artist" | "festival"; required?: boolean; placeholder?: string; clearOnPick?: boolean; describedBy?: string; optional?: boolean; image?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -122,9 +121,13 @@ function ArtistField({ id, labelText, value, onText, onPick, lib, mode, required
   };
 
   return (
-    <div className="relative grid gap-1 text-sm">
-      <label htmlFor={id}>{labelText}</label>
-      <input id={id} className={field} value={value} required={required} maxLength={100} placeholder={placeholder} autoComplete="off"
+    <div className="relative grid gap-1.5 text-sm">
+      <Label htmlFor={id} optional={optional}>{labelText}</Label>
+      {image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={image} alt="" className="pointer-events-none absolute top-[29px] left-2 size-8 rounded-full object-cover" />
+      )}
+      <input id={id} className={`${field} ${image ? "ps-12" : ""} ${mode === "artist" && !clearOnPick ? "min-h-12 text-[15px]" : ""}`} value={value} required={required} maxLength={100} placeholder={placeholder} autoComplete="off"
         role="combobox" aria-expanded={visible} aria-controls={list} aria-autocomplete="list" aria-describedby={[status, describedBy].filter(Boolean).join(" ")}
         aria-activedescendant={visible && active >= 0 ? `${id}-o${active}` : undefined}
         onChange={(e) => { onText(e.target.value); setOpen(true); setActive(-1); }} onKeyDown={keys}
@@ -183,11 +186,12 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
   const [city, setCity] = useState(preset?.place.city ?? "");
   const [venue, setVenue] = useState(preset?.venue?.name ?? "");
   const [status, setStatus] = useState<"attended" | "planned">(preset && preset.event.startDate > today ? "planned" : "attended");
-  const [rating, setRating] = useState("");
+  const [rating, setRating] = useState<number | undefined>();
+  const [liked, setLiked] = useState(false);
   const [review, setReview] = useState("");
   const [song, setSong] = useState("");
   const [moment, setMoment] = useState("");
-  const [friends, setFriends] = useState("");
+  const [friends, setFriends] = useState<string[]>([]);
   const [price, setPrice] = useState("");
   const [section, setSection] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
@@ -202,13 +206,6 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
-
-  const addPhotos = async (files: FileList | null) => {
-    if (!files) return;
-    const room = MAX_PHOTOS - photos.length;
-    const urls = await Promise.all([...files].slice(0, room).filter((f) => f.type.startsWith("image/")).map((f) => fileToDataUrl(f)));
-    setPhotos((p) => [...p, ...urls].slice(0, MAX_PHOTOS));
-  };
 
   const submit = async () => {
     const title = name.trim();
@@ -228,13 +225,14 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
       ...(keepPreset
         ? { catalogEvent: preset, seenArtistIds: festival ? preset!.artists.filter((a) => artists.some((s) => s.name.toLowerCase() === a.name.toLowerCase())).map((a) => a.id) : undefined }
         : { manual: { name: title, type: festival ? "festival" : "concert", date, endDate: festival ? endDate || undefined : undefined, venueName: venue.trim() || undefined, city: city.trim(), artists } }),
-      rating: going || !rating ? undefined : Number(rating),
+      rating: going ? undefined : rating,
+      liked: going ? undefined : liked || undefined,
       body: going ? undefined : review,
       favouriteSong: going ? undefined : song,
       favouriteMoment: going ? undefined : moment,
       ticket: { price: price.trim() || undefined, section: section.trim() || undefined },
       friendIds: [],
-      newFriendNames: friends.split(",").map((f) => f.trim()).filter(Boolean),
+      newFriendNames: friends,
       photos: going ? [] : photos,
       fits: going ? [] : fits,
     };
@@ -250,29 +248,39 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
     }
   };
 
+  const extras = [song, moment, price, section].filter((x) => x.trim()).length + friends.length + photos.length + fits.length;
+  const nameLabel = festival ? "Festival" : "Artist";
+
   return (
-    <Dialog title="Log a show" close={close}>
-      <form className="grid gap-3" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <p className="text-sm text-muted">Add a show to your diary.</p>
-        <ArtistField id={`${uid}-name`} lib={lib} mode={festival ? "festival" : "artist"} required value={name}
-          labelText={festival ? "Festival" : "Artist or festival"}
+    <Dialog title="Log a show" close={close} wide>
+      <form className="grid gap-5" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented label="Did you go?" value={status} onChange={(v) => setStatus(v)}
+            options={[{ value: "attended", label: "I went" }, { value: "planned", label: "I’m going" }]} />
+          <Segmented label="Kind of show" value={festival ? "festival" : "show"} onChange={(v) => { setFestival(v === "festival"); setArtist(null); }}
+            options={[{ value: "show", label: "Concert" }, { value: "festival", label: "Festival" }]} />
+        </div>
+
+        <ArtistField id={`${uid}-name`} lib={lib} mode={festival ? "festival" : "artist"} required value={name} labelText={nameLabel}
+          placeholder={festival ? "Search festivals" : "Search artists"} image={!festival ? artist?.imageUrl : undefined}
           onText={(v) => { setName(v); if (artist && v !== artist.name) setArtist(null); }}
           onPick={(s) => { setArtist(festival ? null : s); }} />
-        <label className="-mt-1 flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
-          <input type="checkbox" className="size-4 accent-[#b8eeef]" checked={festival} onChange={(e) => { setFestival(e.target.checked); setArtist(null); }} />
-          It was a festival
-        </label>
+
         {festival && (
           <div className="grid gap-2">
-            <ArtistField id={`${uid}-seen`} lib={lib} mode="artist" value={seenText} onText={setSeenText} clearOnPick
-              labelText={<>Artists you saw <span className={hint}>(optional)</span></>} placeholder="Add an artist, then press Enter"
+            <ArtistField id={`${uid}-seen`} lib={lib} mode="artist" value={seenText} onText={setSeenText} clearOnPick optional
+              labelText="Artists you saw" placeholder="Add an artist, then press Enter"
               onPick={(s) => setSeen((list) => (list.some((x) => x.name.toLowerCase() === s.name.toLowerCase()) ? list : [...list, s]))} />
             {seen.length > 0 && (
               <ul className="flex flex-wrap gap-2" aria-label="Artists you saw">
                 {seen.map((s) => (
-                  <li key={s.name} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#22303f] ps-3 pe-1 text-[13px]">
+                  <li key={s.name} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#22303f] ps-1 pe-0.5 text-[13px]">
+                    {s.imageUrl
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={s.imageUrl} alt="" className="size-7 rounded-full object-cover" />
+                      : <span aria-hidden className="grid size-7 place-items-center rounded-full bg-[#2d3d4e] text-[11px] font-bold text-muted">{s.name.slice(0, 1).toUpperCase()}</span>}
                     {s.name}
-                    <button type="button" className="grid size-8 cursor-pointer place-items-center rounded-full text-[16px] hover:bg-[#2d3d4e]" aria-label={`Remove ${s.name}`}
+                    <button type="button" className="grid size-8 cursor-pointer place-items-center rounded-full text-[16px] text-muted hover:bg-[#2d3d4e] hover:text-ink" aria-label={`Remove ${s.name}`}
                       onClick={() => setSeen((list) => list.filter((x) => x !== s))}>×</button>
                   </li>
                 ))}
@@ -280,50 +288,65 @@ export function LogShowDialog({ close, eventId, onSaved }: { close: () => void; 
             )}
           </div>
         )}
-        <div className={festival ? "grid grid-cols-2 gap-3" : "grid"}>
-          <label className={label}>{festival ? "First day" : "Date"}<input name="date" type="date" className={field} value={date} required onChange={(e) => setDate(e.target.value)} /></label>
-          {festival && <label className={label}><span>Last day <span className={hint}>(optional)</span></span><input type="date" className={field} value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} /></label>}
+
+        <div className={`grid gap-3 ${festival ? "sm:grid-cols-2" : "sm:grid-cols-[150px_1fr_1fr]"}`}>
+          <FieldBox label={festival ? "First day" : "Date"} htmlFor={`${uid}-date`}>
+            <input id={`${uid}-date`} name="date" type="date" className={field} value={date} required max={going ? undefined : today} onChange={(e) => setDate(e.target.value)} />
+          </FieldBox>
+          {festival && (
+            <FieldBox label="Last day" optional htmlFor={`${uid}-end`}>
+              <input id={`${uid}-end`} type="date" className={field} value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} />
+            </FieldBox>
+          )}
+          <FieldBox label="Venue" optional htmlFor={`${uid}-venue`}>
+            <input id={`${uid}-venue`} name="venue" className={field} maxLength={100} value={venue} list={`${uid}-venues`} placeholder="e.g. The Fillmore" onChange={(e) => setVenue(e.target.value)} />
+          </FieldBox>
+          <FieldBox label="City" htmlFor={`${uid}-city`}>
+            <input id={`${uid}-city`} name="city" className={field} required maxLength={80} value={city} list={`${uid}-cities`} autoComplete="off" placeholder="e.g. San Francisco" onChange={(e) => setCity(e.target.value)} />
+          </FieldBox>
         </div>
-        <label className={label}><span>Venue <span className={hint}>(optional)</span></span><input name="venue" className={field} maxLength={100} value={venue} list={`${uid}-venues`} onChange={(e) => setVenue(e.target.value)} /></label>
         <datalist id={`${uid}-venues`}>{venues.map((v) => <option key={v} value={v} />)}</datalist>
-        <label className={label}>City<input name="city" className={field} required maxLength={80} value={city} list={`${uid}-cities`} autoComplete="off" onChange={(e) => setCity(e.target.value)} /></label>
         <datalist id={`${uid}-cities`}>{cities.map((c) => <option key={c} value={c} />)}</datalist>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={label}>Status<select name="status" className={field} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}><option value="attended">Attended</option><option value="planned">Going</option></select></label>
-          <label className={label}>Rating<select name="rating" className={field} value={going ? "" : rating} disabled={going} onChange={(e) => setRating(e.target.value)}><option value="">Unrated</option>{[5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].map((n) => <option key={n} value={n}>{n} {n === 1 ? "star" : "stars"}</option>)}</select></label>
-        </div>
-        <details className="group rounded-lg">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-strong text-[13px] font-bold text-ice [&::-webkit-details-marker]:hidden">
-            <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>More details <span className={hint}>(optional)</span>
+
+        {!going && (
+          <FormSection title="Your night" aside={<HeartToggle on={liked} onChange={setLiked} />}>
+            <StarPicker value={rating} onChange={setRating} />
+            <FieldBox label="Review" optional htmlFor={`${uid}-review`}>
+              <textarea id={`${uid}-review`} className={`${field} min-h-24 py-2.5 leading-relaxed`} maxLength={4000} value={review} placeholder="What made it?" onChange={(e) => setReview(e.target.value)} />
+            </FieldBox>
+          </FormSection>
+        )}
+
+        <details className="group border-t border-[#22303f] pt-4">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+            <span className="font-heavy text-[16px] font-extrabold tracking-[-.02em]">More details</span>
+            <span className="flex items-center gap-2 text-[12px] text-muted">
+              {extras > 0 ? `${extras} added` : going ? "Company, ticket" : "Photos, fits, company, ticket"}
+              <span aria-hidden className="inline-block text-[16px] transition-transform group-open:rotate-90">›</span>
+            </span>
           </summary>
-          <div className="mt-2 grid gap-3">
-            {!going && <label className={label}>Review<textarea className={`${field} min-h-24 py-2.5`} maxLength={4000} value={review} onChange={(e) => setReview(e.target.value)} /></label>}
+          <div className="mt-3 grid gap-5">
             {!going && <div className="grid gap-3 sm:grid-cols-2">
-              <label className={label}>Favourite song<input className={field} maxLength={120} value={song} onChange={(e) => setSong(e.target.value)} /></label>
-              <label className={label}>Favourite moment<input className={field} maxLength={200} value={moment} onChange={(e) => setMoment(e.target.value)} /></label>
+              <FieldBox label="Favourite song" optional htmlFor={`${uid}-song`}><input id={`${uid}-song`} className={field} maxLength={120} value={song} onChange={(e) => setSong(e.target.value)} /></FieldBox>
+              <FieldBox label="Favourite moment" optional htmlFor={`${uid}-moment`}><input id={`${uid}-moment`} className={field} maxLength={200} value={moment} onChange={(e) => setMoment(e.target.value)} /></FieldBox>
             </div>}
-            <label className={label}><span>Went with <span className={hint}>(names, separated by commas)</span></span><input className={field} maxLength={300} value={friends} onChange={(e) => setFriends(e.target.value)} list={`${uid}-friends`} /></label>
-            <datalist id={`${uid}-friends`}>{lib.friends.map((f) => <option key={f.id} value={f.name} />)}</datalist>
-            <div className="grid grid-cols-2 gap-3">
-              <label className={label}>Ticket price<input className={field} maxLength={20} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="$85" /></label>
-              <label className={label}>Section or seat<input className={field} maxLength={60} value={section} onChange={(e) => setSection(e.target.value)} placeholder="GA" /></label>
-            </div>
-            {!going && <div className="grid gap-2 text-sm">
-              <span id={`${uid}-ph`}>Photos <span className={hint}>(up to {MAX_PHOTOS})</span></span>
-              {photos.length > 0 && <ul className="flex flex-wrap gap-2" aria-labelledby={`${uid}-ph`}>
-                {photos.map((p, i) => <li key={i} className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p} alt={`Photo ${i + 1}`} className="size-16 rounded-lg object-cover" />
-                  <button type="button" className="absolute -top-2 -right-2 grid size-7 cursor-pointer place-items-center rounded-full bg-[#252027] text-[14px]" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((list) => list.filter((_, j) => j !== i))}>×</button>
-                </li>)}
-              </ul>}
-              {photos.length < MAX_PHOTOS && <label className={`${dark} justify-self-start has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ice`}>Add photos<input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} /></label>}
-            </div>}
+            {!going && <FieldBox label={`Photos · up to ${MAX_PHOTOS}`}><PhotoStrip value={photos} onChange={setPhotos} max={MAX_PHOTOS} /></FieldBox>}
             {!going && <FitCheckPicker value={fits} onChange={setFits} />}
+            <FieldBox label="Went with" optional htmlFor={`${uid}-friends`}>
+              <NameChips id={`${uid}-friends`} values={friends} onChange={setFriends} suggestions={lib.friends.map((f) => f.name)} placeholder="Type a name, press Enter" />
+            </FieldBox>
+            <div className="grid grid-cols-2 gap-3">
+              <FieldBox label="Ticket price" optional htmlFor={`${uid}-price`}><input id={`${uid}-price`} className={field} maxLength={20} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="$85" /></FieldBox>
+              <FieldBox label="Section or seat" optional htmlFor={`${uid}-section`}><input id={`${uid}-section`} className={field} maxLength={60} value={section} onChange={(e) => setSection(e.target.value)} placeholder="GA" /></FieldBox>
+            </div>
           </div>
         </details>
+
         <p ref={errorRef} tabIndex={-1} role="alert" className="text-sm text-[#f6b4c8] empty:hidden">{error}</p>
-        <button type="submit" disabled={saving} className={`${light} mt-2 justify-self-start disabled:cursor-wait disabled:opacity-70`}>{saving ? "Saving…" : "Save show"}</button>
+        <div className="sticky bottom-0 -mx-5 -mb-6 flex items-center justify-end gap-2 border-t border-[#22303f] bg-panel px-5 py-4 sm:-mx-7 sm:px-7">
+          <button type="button" className={dark} onClick={close}>Cancel</button>
+          <button type="submit" disabled={saving} className={`${light} min-w-[120px] disabled:cursor-wait disabled:opacity-70`}>{saving ? "Saving…" : going ? "Add to Going" : "Save show"}</button>
+        </div>
       </form>
     </Dialog>
   );

@@ -532,15 +532,17 @@ export async function dnaPoster(w: YearlyWrappedData): Promise<Blob> {
 export function summaryRows(w: YearlyWrappedData): [string, string][] {
   const f = w.facts;
   const top = w.lineup[0];
+  const label = (n: number, one: string, many: string) => (n === 1 ? one : many);
   return [
-    ["Shows", String(w.shows)],
-    ["Unique artists", String(f.artists.length)],
+    [label(w.shows, "Show", "Shows"), String(w.shows)],
+    [label(f.artists.length, "Unique artist", "Unique artists"), String(f.artists.length)],
     // Only a clear leader: seen at more shows than every other artist this year, and more than once
     ...(top && top.count >= 2 && top.count > (w.lineup[1]?.count ?? 0) ? [["Most seen", `${top.artist.name} ×${top.count}`] as [string, string]] : []),
     ...(w.topGenres ? [["Top genre", w.topGenres[0].genre] as [string, string]] : []),
-    ["Cities", String(f.cities.length)],
-    ...(w.festivals.length ? [["Festivals", String(w.festivals.length)] as [string, string]] : []),
-    ...(w.months ? [["Busiest month", w.months.busiest.length > 2 ? `${w.months.busiest.length} months tied` : w.months.busiest.map((m) => MONTHS_LONG[m]).join(" & ")] as [string, string]] : []),
+    [label(f.cities.length, "City", "Cities"), String(f.cities.length)],
+    ...(w.festivals.length ? [[label(w.festivals.length, "Festival", "Festivals"), String(w.festivals.length)] as [string, string]] : []),
+    // Short month names when two months tie, so "Nov & Dec" fits its column
+    ...(w.months ? [[w.months.busiest.length > 1 ? "Busiest months" : "Busiest month", w.months.busiest.length > 2 ? `${w.months.busiest.length} tied` : w.months.busiest.length === 2 ? w.months.busiest.map((m) => MONTHS_LONG[m].slice(0, 3)).join(" & ") : MONTHS_LONG[w.months.busiest[0]]] as [string, string]] : []),
   ];
 }
 

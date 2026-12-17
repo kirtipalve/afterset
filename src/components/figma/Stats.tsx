@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
-import { getFacts, musicDna, showYears, type Dna, type Facts, type Scope } from "@/lib/insights";
+import { ARCHETYPES, DNA_MIN_SHOWS, getFacts, musicDna, showYears, type Dna, type Facts, type Scope } from "@/lib/insights";
 import type { Entry, Library } from "@/lib/types";
 import { MONTHS_LONG } from "@/lib/util";
 import { toShow } from "./adapt";
@@ -81,8 +81,24 @@ function MusicDna({ lib, scope, owner }: { lib: Library; scope: Scope; owner: bo
   const dna = useMemo(() => musicDna(lib, scope), [lib, scope]);
   const f = dna.facts;
   if (!f.shows) return <Empty title={scope === "all" ? "No shows yet" : `No shows in ${scope}`} body="Your Music DNA appears once you’ve logged a few shows." owner={owner} />;
+  if (f.shows < DNA_MIN_SHOWS)
+    return <Empty title="Too early to tell" body={`Your Music DNA needs at least three shows${scope === "all" ? "" : ` in ${scope}`}. Log a few more and it will appear here.`} owner={owner} />;
+  // Enough shows, but nothing leans one way yet: say so, and still show the fingerprint
   if (!dna.ready || !dna.archetype)
-    return <Empty title="Too early to tell" body={`Your Music DNA needs at least three shows${scope === "all" ? "" : ` in ${scope}`}. You have ${plural(f.shows, "show")} so far.`} owner={owner} />;
+    return (
+      <div className="space-y-4 lg:space-y-5">
+        <section className={`${card} bg-panel lg:p-9`} style={rise(0)}>
+          <Kicker className="text-ice">Your Music DNA · {scope === "all" ? "All time" : scope}</Kicker>
+          <h2 className={`${display} mt-4 text-[clamp(36px,8vw,64px)] leading-[.95]`}>Still taking shape</h2>
+          <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-muted lg:text-[15px]">Your shows don’t lean towards one type yet. Seeing an artist again, a show in another city, a festival or a wider mix of genres will start to shape it.</p>
+          {owner && <div className="mt-6"><LogShowButton /></div>}
+        </section>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
+          <Fingerprint dna={dna} />
+          <ArchetypeScores dna={dna} />
+        </div>
+      </div>
+    );
   const a = dna.archetype;
   const look = ARCHETYPE_LOOK[a.key];
   return (
@@ -109,50 +125,30 @@ function MusicDna({ lib, scope, owner }: { lib: Library; scope: Scope; owner: bo
   );
 }
 
-/** Five-sided fingerprint: exploration, diversity, travel, loyalty, frequency. */
+const level = (v: number) => (v < 0.25 ? "Low" : v < 0.5 ? "Moderate" : v < 0.75 ? "High" : "Very high");
+
+/** Five sides of how you go out: each a bar with the question it answers, your own facts and what a full bar takes. */
 function Fingerprint({ dna }: { dna: Dna }) {
-  const { box, bind, node } = useTip();
-  const dims = dna.dimensions;
-  const C = 150, R = 104;
-  const pt = (i: number, v: number) => {
-    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / dims.length;
-    return [C + Math.cos(ang) * R * v, C + Math.sin(ang) * R * v] as const;
-  };
-  const poly = (v: (i: number) => number) => dims.map((_, i) => pt(i, v(i)).join(",")).join(" ");
   return (
     <section aria-labelledby="fp-title" className={`${card} bg-panel`} style={rise(1)}>
       <Kicker className="text-ice">Fingerprint</Kicker>
       <h2 id="fp-title" className="mt-1 font-heavy text-[22px] font-extrabold tracking-[-.02em]">Five sides of how you go out</h2>
-      <div ref={box} className="relative mx-auto mt-2 max-w-[400px]">
-        <svg viewBox="-56 -6 412 316" className="w-full overflow-visible" role="group" aria-label="Fingerprint chart">
-          {[0.25, 0.5, 0.75, 1].map((r) => <polygon key={r} points={poly(() => r)} fill="none" stroke="#f0f5f4" strokeOpacity={r === 1 ? 0.22 : 0.09} />)}
-          {dims.map((_, i) => <line key={i} x1={C} y1={C} x2={pt(i, 1)[0]} y2={pt(i, 1)[1]} stroke="#f0f5f4" strokeOpacity=".09" />)}
-          <g style={{ animation: "stats-grow 1s cubic-bezier(.2,.7,.2,1) both", animationDelay: "300ms", transformOrigin: `${C}px ${C}px` }}>
-            <polygon points={poly((i) => Math.max(0.04, dims[i].value))} fill="#b8eeef" fillOpacity=".2" stroke="#b8eeef" strokeWidth="2" strokeLinejoin="round" />
-            {dims.map((d, i) => {
-              const [x, y] = pt(i, Math.max(0.04, d.value));
-              return <circle key={d.key} cx={x} cy={y} r="5" fill="#b8eeef" stroke="#182432" strokeWidth="2" className="cursor-default outline-none focus-visible:stroke-ink" {...bind(`${d.label} ${Math.round(d.value * 100)}: ${d.detail}`, true)} />;
-            })}
-          </g>
-          {dims.map((d, i) => {
-            const [x, y] = pt(i, 1.24);
-            return (
-              <text key={d.key} x={x} y={y} textAnchor={Math.abs(x - C) < 8 ? "middle" : x > C ? "start" : "end"} dominantBaseline="middle" className="fill-ink font-strong text-[11px] font-bold">
-                {d.label} <tspan className="fill-muted font-regular font-normal">{Math.round(d.value * 100)}</tspan>
-              </text>
-            );
-          })}
-        </svg>
-        {node}
-      </div>
-      <dl className="mt-3 space-y-2.5">
-        {dims.map((d) => (
-          <div key={d.key} className="grid grid-cols-[86px_1fr] gap-3 text-[12px]">
-            <dt className="font-strong font-bold">{d.label}</dt>
-            <dd className="text-muted">{d.detail}</dd>
-          </div>
+      <p className="mt-1 text-[12px] text-muted">Worked out from the shows in your diary.</p>
+      <ul className="mt-5 space-y-4">
+        {dna.dimensions.map((d, k) => (
+          <li key={d.key}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-strong text-[14px] font-bold">{d.label}</span>
+              <span className="font-strong text-[12px] font-bold text-ice">{d.available ? level(d.value) : "Not enough data"}</span>
+            </div>
+            <p className="text-[11px] text-muted">{d.question}</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#2a394a]" role="img" aria-label={d.available ? `${d.label}: ${level(d.value)}. ${d.full}` : `${d.label}: not enough data`}>
+              {d.available && <div className="h-full origin-left rounded-full bg-ice" style={{ width: `${Math.max(3, d.value * 100)}%`, animation: "stats-progress 1s cubic-bezier(.2,.7,.2,1) both", animationDelay: `${300 + k * 90}ms` }} />}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted">{d.available ? d.full : "Log more shows with this detail to fill it in"}</p>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
 }
@@ -160,34 +156,28 @@ function Fingerprint({ dna }: { dna: Dna }) {
 function ArchetypeScores({ dna }: { dna: Dna }) {
   const rows = (Object.keys(dna.scores) as (keyof Dna["scores"])[]).map((k) => ({ k, v: dna.scores[k] }));
   rows.sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
-  const names: Record<string, [string, string]> = {
-    nomad: ["Sonic Nomad", "cities and countries"],
-    loyalist: ["The Loyalist", "artists you go back to"],
-    hopper: ["Genre Hopper", "the spread of genres"],
-    festival: ["Festival Native", "festivals"],
-    underground: ["Underground Explorer", "small rooms"],
-  };
   return (
     <section aria-labelledby="types-title" className={`${card} bg-panel`} style={rise(2)}>
       <Kicker className="text-ice">All five types</Kicker>
-      <h2 id="types-title" className="mt-1 font-heavy text-[22px] font-extrabold tracking-[-.02em]">How close you are to each</h2>
+      <h2 id="types-title" className="mt-1 font-heavy text-[22px] font-extrabold tracking-[-.02em]">{dna.archetype ? `Why you’re ${dna.archetype.name}` : "How you match each type"}</h2>
+      <p className="mt-1 text-[12px] text-muted">Each type looks at one thing about your shows. Your type is the one your shows match most; a longer bar is a closer match.</p>
       <ul className="mt-5 space-y-3">
         {rows.map(({ k, v }, i) => {
           const look = ARCHETYPE_LOOK[k];
-          const top = i === 0;
+          const top = i === 0 && !!dna.archetype;
           return (
             <li key={k} className={`flex items-center gap-4 rounded-[12px] p-3 lg:p-4 ${top ? "" : "bg-[#1c2a3a]"}`} style={top ? lookStyle(look) : undefined}>
               <Motif kind={k} className={`size-12 shrink-0 ${top ? "" : "text-ice opacity-70"}`} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-strong text-[14px] font-bold">{names[k][0]}</span>
-                  <span className="font-heavy text-[18px] font-extrabold tabular-nums">{v === null ? "–" : Math.round(v * 100)}</span>
+                  <span className="font-strong text-[14px] font-bold">{ARCHETYPES[k].name}</span>
+                  {top && <span className="font-strong text-[11px] font-bold uppercase tracking-[.08em]">Your type</span>}
                 </div>
-                <span className={`text-[11px] ${top ? "" : "text-muted"}`} style={top ? { color: look.soft } : undefined}>
-                  {v === null ? (k === "hopper" ? "Not enough genre data on your sets" : "Not enough venue sizes to judge") : `Based on ${names[k][1]}`}
+                <span className={`block text-[11px] ${top ? "" : "text-muted"}`} style={top ? { color: look.soft } : undefined}>
+                  {v === null ? (k === "hopper" ? "Not enough genres on your artists yet" : "Not enough venue sizes yet") : `Looks at ${ARCHETYPES[k].basis}`}
                 </span>
                 {v !== null && (
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: top ? look.line : "#2a394a" }}>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: top ? look.line : "#2a394a" }} role="img" aria-label={`${ARCHETYPES[k].name}: ${level(v).toLowerCase()} match`}>
                     <div className="h-full origin-left rounded-full" style={{ width: `${Math.max(3, v * 100)}%`, background: top ? look.ink : "#b8eeef", animation: "stats-progress 1s cubic-bezier(.2,.7,.2,1) both", animationDelay: `${400 + i * 90}ms` }} />
                   </div>
                 )}
@@ -202,26 +192,22 @@ function ArchetypeScores({ dna }: { dna: Dna }) {
 
 /** Small editorial cards on what is particular to this diary. Only the ones the data supports. */
 function Distinctive({ f, scope }: { f: Facts; scope: Scope }) {
-  const cards: { look: Look; k: string; big: string; title: string; sub: string }[] = [];
-  if (f.topArtist) {
-    const total = scope === "all" ? f.topArtist.count : f.topArtist.total;
-    cards.push({ look: LOOKS.ice, k: "Your constant", big: `${total}×`, title: f.topArtist.artist.name, sub: `First seen ${day(f.topArtist.first.event.startDate)} ${f.topArtist.first.venue ? `at ${f.topArtist.first.venue.name}` : f.topArtist.first.place.city ? `in ${f.topArtist.first.place.city}` : ""}`.trim() });
-  }
-  if (f.farthest && f.home) cards.push({ look: LOOKS.blue, k: "Furthest from home", big: `${n(f.farthest.km)} km`, title: f.farthest.entry.place.city, sub: `${f.farthest.entry.event.name} · straight-line distance from ${f.home.city}` });
+  const cards: { look: Look; k: string; title: string; sub: string }[] = [];
+  if (f.topArtist) cards.push({ look: LOOKS.ice, k: "Your constant", title: f.topArtist.artist.name, sub: `The artist you’ve seen most. First seen ${day(f.topArtist.first.event.startDate)}` });
+  if (f.farthest && f.home) cards.push({ look: LOOKS.blue, k: "Furthest from home", title: f.farthest.entry.place.city, sub: `${f.farthest.entry.event.name}, the longest way from ${f.home.city}` });
   const biggest = [...f.entries].sort((a, b) => b.performances.length - a.performances.length)[0];
-  if (biggest && biggest.performances.length >= 3) cards.push({ look: LOOKS.peach, k: "Biggest day out", big: `${biggest.performances.length} sets`, title: biggest.event.name, sub: day(biggest.event.startDate) });
+  if (biggest && biggest.performances.length >= 3) cards.push({ look: LOOKS.peach, k: "Biggest day out", title: biggest.event.name, sub: `The most artists in one go, ${day(biggest.event.startDate)}` });
   const first = f.entries[0];
-  if (first) cards.push({ look: LOOKS.lime, k: scope === "all" ? "Where it started" : `First show of ${scope}`, big: day(first.event.startDate, false), title: first.artists[0]?.name ?? first.event.name, sub: `${[first.venue?.name, first.place.city].filter(Boolean).join(", ")}${scope === "all" ? ` · ${first.event.startDate.slice(0, 4)}` : ""}` });
-  if (f.topCompanion && cards.length < 4) cards.push({ look: LOOKS.sky, k: "Best company", big: `${f.topCompanion.count}`, title: f.topCompanion.name, sub: "shows together" });
+  if (first) cards.push({ look: LOOKS.lime, k: scope === "all" ? "Where it started" : `First show of ${scope}`, title: first.artists[0]?.name ?? first.event.name, sub: `${[first.venue?.name, first.place.city].filter(Boolean).join(", ")}, ${day(first.event.startDate)}` });
+  if (f.topCompanion && cards.length < 4) cards.push({ look: LOOKS.sky, k: "Best company", title: f.topCompanion.name, sub: "The friend you’ve been to the most shows with" });
   if (!cards.length) return null;
   return (
     <section aria-label="What makes your diary yours" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
       {cards.slice(0, 4).map((c, i) => (
-        <article key={c.k} className={`${card} flex min-h-[210px] flex-col`} style={{ ...lookStyle(c.look), ...rise(3 + i) }}>
+        <article key={c.k} className={`${card} flex min-h-[200px] flex-col`} style={{ ...lookStyle(c.look), ...rise(3 + i) }}>
           <Kicker>{c.k}</Kicker>
-          <strong className={`${display} mt-auto pt-6 text-[44px] leading-none`}>{c.big}</strong>
-          <span className="mt-3 font-strong text-[16px] leading-tight font-bold">{c.title}</span>
-          <span className="mt-1 text-[12px]" style={{ color: c.look.soft }}>{c.sub}</span>
+          <strong className={`${display} mt-auto pt-6 text-[30px] leading-[1.05]`}>{c.title}</strong>
+          <span className="mt-2 text-[12px]" style={{ color: c.look.soft }}>{c.sub}</span>
         </article>
       ))}
     </section>
@@ -323,7 +309,7 @@ function RepeatRing({ f, i }: { f: Facts; i: number }) {
   const gap = share > 0 && share < 1 ? 4 : 0;
   return (
     <section aria-labelledby="repeat-title" className={`${card} flex flex-col bg-panel`} style={rise(i)}>
-      <Kicker className="text-ice">Artist repeat rate</Kicker>
+      <Kicker className="text-ice">Repeat artists</Kicker>
       <div className="relative my-4 grid place-items-center">
         <svg viewBox="0 0 130 130" className="size-[130px] -rotate-90" aria-hidden="true">
           <circle cx="65" cy="65" r={r} fill="none" stroke={RAMP[0]} strokeWidth="12" strokeDasharray={`${Math.max(0, c * (1 - share) - gap)} ${c}`} strokeDashoffset={-c * share - gap / 2} />
@@ -332,7 +318,7 @@ function RepeatRing({ f, i }: { f: Facts; i: number }) {
         <strong className={`${display} absolute text-[34px]`}>{Math.round(share * 100)}%</strong>
       </div>
       <h2 id="repeat-title" className="text-[13px] leading-snug text-muted">
-        <span className="font-strong font-bold text-ink">{n(f.returnSightings)} of {plural(f.sightings, "set")}</span> were artists you’d already seen. The rest were first times.
+        Of the <span className="font-strong font-bold text-ink">{plural(f.sightings, "artist set")}</span> you saw, <span className="font-strong font-bold text-ink">{n(f.returnSightings)}</span> {f.returnSightings === 1 ? "was" : "were"} by someone you’d already seen live. The rest were first times.
       </h2>
     </section>
   );
@@ -341,34 +327,25 @@ function RepeatRing({ f, i }: { f: Facts; i: number }) {
 function MonthDial({ f, scope, i }: { f: Facts; scope: Scope; i: number }) {
   const { box, bind, node } = useTip();
   const max = Math.max(1, ...f.monthCounts);
-  const C = 80;
-  const wedge = (m: number, v: number) => {
-    const r = 18 + (v / max) * 56;
-    const a0 = -Math.PI / 2 + (m * 2 * Math.PI) / 12 + 0.035, a1 = a0 + (2 * Math.PI) / 12 - 0.07;
-    return `M${C} ${C} L${C + Math.cos(a0) * r} ${C + Math.sin(a0) * r} A${r} ${r} 0 0 1 ${C + Math.cos(a1) * r} ${C + Math.sin(a1) * r} Z`;
-  };
   const best = f.busiestMonth!;
   return (
     <section aria-labelledby="month-title" className={`${card} bg-panel`} style={rise(i)}>
       <Kicker className="text-ice">Most active month</Kicker>
       <h2 id="month-title" className={`${display} mt-2 text-[30px] leading-none`}>{MONTHS_LONG[best.month]}</h2>
-      <p className="mt-1 text-[12px] text-muted">{plural(best.count, "show")}{scope === "all" ? ", across all years" : ""}</p>
-      <div ref={box} className="relative mx-auto mt-3 w-fit">
-        <svg viewBox="0 0 160 160" className="size-[150px]" role="group" aria-label="Shows by month">
-          <circle cx={C} cy={C} r="74" fill="none" stroke="#f0f5f4" strokeOpacity=".08" />
-          {f.monthCounts.map((v, m) => (
-            <path key={m} d={wedge(m, v)} fill={m === best.month ? "#b8eeef" : v ? RAMP[1] : EMPTY_CELL} className="outline-none focus-visible:stroke-ink"
-              style={{ animation: "stats-grow .8s cubic-bezier(.2,.7,.2,1) both", animationDelay: `${200 + m * 40}ms`, transformOrigin: `${C}px ${C}px` }}
+      <p className="mt-1 text-[12px] text-muted">{plural(best.count, "show")}{scope === "all" ? ", all years added together" : ` in ${MONTHS_LONG[best.month]} ${scope}`}</p>
+      <div ref={box} className="relative mt-4 flex h-[96px] items-end gap-[3px]" role="group" aria-label="Shows by month">
+        {f.monthCounts.map((v, m) => (
+          <div key={m} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+            {v > 0 && <span className="mb-0.5 text-[9px] font-bold tabular-nums text-muted">{v}</span>}
+            <span className="w-full origin-bottom rounded-t-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              style={{ height: `${(v / max) * 70}%`, minHeight: v ? 3 : 1, background: m === best.month ? "#b8eeef" : v ? RAMP[1] : EMPTY_CELL, animation: "stats-bar .8s cubic-bezier(.2,.7,.2,1) both", animationDelay: `${200 + m * 40}ms` }}
               {...bind(`${MONTHS_LONG[m]}: ${plural(v, "show")}`, true)} />
-          ))}
-          {["J", "A", "J", "O"].map((l, k) => {
-            const a = -Math.PI / 2 + (k * 3 * 2 * Math.PI) / 12 + Math.PI / 12;
-            return <text key={k} x={C + Math.cos(a) * 66} y={C + Math.sin(a) * 66} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-muted text-[9px]">{l}</text>;
-          })}
-        </svg>
+            <span className="mt-1 text-[9px] text-muted">{MONTHS_LONG[m][0]}</span>
+          </div>
+        ))}
         {node}
       </div>
-      {scope === "all" && f.busiestYear && <p className="mt-2 text-[12px] text-muted">Busiest year: <b className="font-strong text-ink">{f.busiestYear.year}</b>, {plural(f.busiestYear.shows, "show")}</p>}
+      {scope === "all" && f.busiestYear && <p className="mt-3 text-[12px] text-muted">Busiest year: <b className="font-strong text-ink">{f.busiestYear.year}</b>, {plural(f.busiestYear.shows, "show")}</p>}
       <SrTable caption="Shows by month" rows={f.monthCounts.map((v, m) => [MONTHS_LONG[m], v])} />
     </section>
   );
@@ -484,7 +461,8 @@ function NewArtists({ f, scope, i }: { f: Facts; scope: Scope; i: number }) {
           {fresh > 0 && <span className="h-full rounded-l-full bg-[#101924]" style={{ width: `${(fresh / Math.max(1, total)) * 100}%` }} />}
           {total - fresh > 0 && <span className="h-full flex-1 rounded-r-full bg-[#10192433]" />}
         </div>
-        <p className="mt-3 text-[12px]" style={{ color: LOOKS.lime.soft }}>{f.newArtists.slice(0, 6).map((a) => a.name).join(", ")}{fresh > 6 ? ` and ${fresh - 6} more` : ""}</p>
+        <p className="mt-3 text-[12px]" style={{ color: LOOKS.lime.soft }}>Artists you saw live for the first time in {scope}; the rest you’d seen in an earlier year.</p>
+        <p className="mt-2 text-[12px]" style={{ color: LOOKS.lime.soft }}>{f.newArtists.slice(0, 6).map((a) => a.name).join(", ")}{fresh > 6 ? ` and ${fresh - 6} more` : ""}</p>
       </section>
     );
   }
@@ -513,12 +491,12 @@ function Genres({ f, i }: { f: Facts; i: number }) {
   const top = f.genres.shares.slice(0, SERIES.length);
   const rest = f.genres.shares.slice(SERIES.length);
   const segs = [...top.map((g, k) => ({ label: g.genre, share: g.share, color: SERIES[k] })), ...(rest.length ? [{ label: `Other (${rest.length})`, share: rest.reduce((s, g) => s + g.share, 0), color: SERIES_OTHER }] : [])];
-  const e = f.genres.evenness;
+  const lead = f.genres.shares[0];
   return (
     <section aria-labelledby="genre-title" className={`${card} bg-panel sm:col-span-2`} style={rise(i)}>
-      <Kicker className="text-ice">Genre diversity</Kicker>
-      <h2 id="genre-title" className={`${display} mt-1 text-[30px] leading-none`}>{e >= 0.85 ? "Wide open" : e >= 0.65 ? "Mixed" : "Focused"}</h2>
-      <p className="mt-1 text-[12px] text-muted">{plural(f.genres.shares.length, "genre")} across your sets, from the genre on each artist.</p>
+      <Kicker className="text-ice">Genres you saw live</Kicker>
+      <h2 id="genre-title" className={`${display} mt-1 text-[30px] leading-none`}>{lead.share >= 0.5 ? `Mostly ${lead.genre}` : `${plural(f.genres.shares.length, "genre")}, led by ${lead.genre}`}</h2>
+      <p className="mt-1 text-[12px] text-muted">Share of your artist sets by each artist’s genre. Artists without a known genre are left out.</p>
       <div ref={box} className="relative mt-5 flex h-7 gap-0.5" role="group" aria-label="Share of sets by genre">
         {segs.map((s, k) => (
           <span key={s.label} className={`h-full outline-none focus-visible:ring-2 focus-visible:ring-ink ${k === 0 ? "rounded-l-[4px]" : ""} ${k === segs.length - 1 ? "rounded-r-[4px]" : ""}`}

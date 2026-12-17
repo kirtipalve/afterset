@@ -31,8 +31,8 @@ export function FitCheckPicker({ value, onChange }: { value: string[]; onChange:
   };
   return (
     <div className="grid gap-2 text-sm" role="group" aria-labelledby={`${id}-h`}>
-      <span id={`${id}-h`}>
-        Fit Check <span className="text-[12px] text-muted">(optional, up to {MAX_FITS} outfit photos; kept apart from your show photos)</span>
+      <span id={`${id}-h`} className="font-strong text-[11px] font-bold tracking-[.08em] text-muted uppercase">
+        Fit Check · up to {MAX_FITS} <span className="ms-1.5 font-regular font-normal normal-case tracking-normal">Outfit photos, kept apart from your show photos</span>
       </span>
       {value.length > 0 && (
         <ul className="flex flex-wrap gap-2">

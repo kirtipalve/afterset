@@ -322,6 +322,10 @@ export interface Dimension {
   value: number;
   /** The facts behind the score, in words. */
   detail: string;
+  /** The question this dimension answers, in plain words. */
+  question: string;
+  /** What a full bar takes, so the scale is never a mystery. */
+  full: string;
   /** False when there's no data to judge by (not the same as a low score). Display only: the score still counts. */
   available: boolean;
 }
@@ -340,7 +344,7 @@ export const ARCHETYPES: Record<ArchetypeKey, Archetype> = {
   loyalist: { key: "loyalist", name: "The Loyalist", tagline: "Once is never enough.", basis: "artists you go back to" },
   hopper: { key: "hopper", name: "Genre Hopper", tagline: "No single sound holds you.", basis: "the spread of genres you see live" },
   festival: { key: "festival", name: "Festival Native", tagline: "Wristbands are your passport stamps.", basis: "festivals" },
-  underground: { key: "underground", name: "Underground Explorer", tagline: "The best nights fit in small rooms.", basis: `venues of ${SMALL_ROOM.toLocaleString("en-GB")} or fewer` },
+  underground: { key: "underground", name: "Underground Explorer", tagline: "The best nights fit in small rooms.", basis: "small venues" },
 };
 
 export interface Dna {
@@ -375,18 +379,18 @@ export function musicDna(lib: Library, scope: Scope = "all"): Dna {
   const frequency = Math.min(1, f.perMonth / 2);
 
   const dimensions: Dimension[] = [
-    { key: "exploration", label: "Exploration", value: exploration, detail: `${f.showsWithNew} of ${plural(f.showsWithArtists, "show")} introduced an artist you hadn’t seen before`, available: f.showsWithArtists > 0 },
+    { key: "exploration", label: "Exploration", value: exploration, question: "How often a show brings someone new", full: "A full bar means every show brought someone new", detail: `${f.showsWithNew} of ${plural(f.showsWithArtists, "show")} introduced an artist you hadn’t seen before`, available: f.showsWithArtists > 0 },
     {
-      key: "diversity", label: "Diversity", value: diversity,
+      key: "diversity", label: "Diversity", value: diversity, question: "How evenly your sets spread across genres", full: "A full bar means your nights spread evenly across many genres",
       detail: f.genres.reliable
         ? `${plural(f.genres.shares.length, "genre")}; the biggest, ${f.genres.shares[0].genre}, is ${pct(f.genres.shares[0].share)} of your sets`
-        : `Based on show types (${Object.values(f.typeCounts).filter(Boolean).length} kinds); too few sets have a genre to judge by genre`,
+        : "Not enough of your artists have a genre yet to judge this",
       // Without genre data the score falls back to show types; shown as not enough data, never as low
       available: f.genres.reliable,
     },
-    { key: "travel", label: "Travel", value: travel, detail: `${f.awayShows} of ${plural(f.shows, "show")} away from ${homeLabel}; ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}`, available: f.shows > 0 },
-    { key: "loyalty", label: "Loyalty", value: loyalty, detail: `${f.artists.filter((a) => a.total >= 2).length} of ${plural(f.artists.length, "artist")} seen at more than one show`, available: f.artists.length > 0 },
-    { key: "frequency", label: "Frequency", value: frequency, detail: `About ${f.perMonth < 1 ? f.perMonth.toFixed(1) : f.perMonth.toFixed(1).replace(/\.0$/, "")} ${f.perMonth === 1 ? "show" : "shows"} a month`, available: f.shows > 0 },
+    { key: "travel", label: "Travel", value: travel, question: "How far your shows take you from home", full: "A full bar means most of your shows are away from home, across many cities and countries", detail: `${f.awayShows} of ${plural(f.shows, "show")} away from ${homeLabel}; ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}`, available: f.shows > 0 },
+    { key: "loyalty", label: "Loyalty", value: loyalty, question: "How often you go back to the same artists", full: "A full bar means you go back to many of the artists you see", detail: `${f.artists.filter((a) => a.total >= 2).length} of ${plural(f.artists.length, "artist")} seen at more than one show`, available: f.artists.length > 0 },
+    { key: "frequency", label: "Frequency", value: frequency, question: "How often you go out", full: "A full bar means you’re out several times a month", detail: `About ${f.perMonth < 1 ? f.perMonth.toFixed(1) : f.perMonth.toFixed(1).replace(/\.0$/, "")} ${f.perMonth === 1 ? "show" : "shows"} a month`, available: f.shows > 0 },
   ];
 
   const festShare = f.festivals.length / n;
@@ -406,30 +410,34 @@ export function musicDna(lib: Library, scope: Scope = "all"): Dna {
   const archetype = ready ? ARCHETYPES[ranked[0][0]] : null;
   const runnerUp = ready && ranked[1] && ranked[1][1] >= 0.35 ? ARCHETYPES[ranked[1][0]] : null;
 
-  return { ready, archetype, runnerUp, scores, dimensions, explanation: archetype ? explain(archetype.key, f, homeLabel) : "", facts: f };
+  return { ready, archetype, runnerUp, scores, dimensions, explanation: archetype ? explain(archetype.key, f) : "", facts: f };
 }
 
-function explain(key: ArchetypeKey, f: Facts, homeLabel: string): string {
+/** Why this type, in words only: names of places, artists and festivals, never counts. */
+function explain(key: ArchetypeKey, f: Facts): string {
   const top = f.artists[0];
   switch (key) {
     case "nomad": {
-      const far = f.farthest ? ` The furthest you’ve gone: ${f.farthest.entry.place.city}, about ${f.farthest.km.toLocaleString("en-GB")} km from ${f.home?.city}.` : "";
-      return `You’ve followed live music to ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}. ${f.awayShows} of your ${plural(f.shows, "show")} were away from ${homeLabel}.${far}`;
+      const places = list(f.cities.slice(0, 3).map((c) => c.city));
+      const far = f.farthest && f.home ? ` Your furthest trip so far: ${f.farthest.entry.place.city}.` : "";
+      return `Live music keeps taking you places${places ? `: ${places}${f.cities.length > 3 ? " and more" : ""}` : ""}.${far}`;
     }
     case "loyalist": {
-      const regulars = f.artists.filter((a) => a.total >= 2);
-      const others = regulars.filter((a) => a !== top).slice(0, 3).map((a) => a.artist.name);
-      return `${top && top.total >= 2 ? `You’ve seen ${top.artist.name} ${times(top.total)}. ` : ""}${plural(regulars.length, "artist")} ${regulars.length === 1 ? "has" : "have"} had you back more than once${others.length ? `, ${list(others)} among them` : ""}. When someone gets you, you return.`;
+      const others = f.artists.filter((a) => a.total >= 2 && a !== top).slice(0, 3).map((a) => a.artist.name);
+      return `${top ? `${top.artist.name} keeps pulling you back` : "The same names keep pulling you back"}${others.length ? `, and so do ${list(others)}` : ""}. When someone gets you, you return.`;
     }
     case "hopper": {
       const g = f.genres.shares;
-      return `${plural(g.length, "genre")} across ${plural(f.artists.length, "artist")}, and no single sound above ${pct(g[0].share)} of your sets. ${g[0].genre} leads, with ${list(g.slice(1, 3).map((x) => x.genre))} close behind.`;
+      const rest = list(g.slice(1, 3).map((x) => x.genre));
+      return `${g[0].genre} leads${rest ? `, with ${rest} close behind` : ""}. No single sound holds you for long.`;
     }
     case "festival": {
-      return `${plural(f.festivals.length, "festival")}, ${plural(f.festivalDays, "day")} on site and ${plural(f.festivalSets, "set")} seen at them. ${pct(f.festivals.length / Math.max(1, f.shows))} of your shows were festivals, from ${list([...new Set(f.festivals.map((e) => e.event.name))].slice(0, 3))}.`;
+      const names = list([...new Set(f.festivals.map((e) => e.event.name))].slice(0, 3));
+      return `Your biggest nights come with a wristband${names ? `: ${names}` : ""}.`;
     }
     case "underground": {
-      return `${f.smallRooms.small} of the ${plural(f.smallRooms.known, "show")} with a known venue size were in rooms of ${SMALL_ROOM.toLocaleString("en-GB")} or fewer, like ${list(f.smallRooms.venues.slice(0, 3).map((v) => v.name))}.`;
+      const rooms = list(f.smallRooms.venues.slice(0, 3).map((v) => v.name));
+      return `You find your best nights in small rooms${rooms ? `, like ${rooms}` : ""}.`;
     }
   }
 }

@@ -243,7 +243,7 @@ export function Orbit({ reveal }: { reveal: boolean }) {
   );
 }
 
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Dialog({ title, close, children, wide }: { title: string; close: () => void; children: ReactNode; wide?: boolean }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -257,7 +257,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
   }, []);
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(event) => { event.preventDefault(); close(); }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(480px,calc(100%-2rem))] overflow-auto rounded-[18px] bg-panel px-5 pt-4 pb-6 text-ink shadow-2xl backdrop:bg-[#0a1018b8] sm:px-7">
+      className={`fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] ${wide ? "w-[min(640px,calc(100%-2rem))]" : "w-[min(480px,calc(100%-2rem))]"} overflow-auto rounded-[18px] bg-panel px-5 pt-4 pb-6 text-ink shadow-2xl backdrop:bg-[#0a1018b8] sm:px-7`}>
       <header className="mb-3 flex items-center justify-between gap-2"><h2 id={id} className={sec}>{title}</h2>
         <button type="button" className={`${toolbar} text-[23px]`} aria-label="Close" onClick={close}>×</button></header>
       {children}

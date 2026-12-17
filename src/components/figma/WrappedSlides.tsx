@@ -669,7 +669,7 @@ function Summary({ w, reduced, actions }: { w: YearlyWrappedData; actions: React
         {rows.map(([k, v], i) => (
           <motion.div key={k} className="flex min-w-0 flex-col-reverse" initial={hidden(reduced, { opacity: 0, y: 22 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, 1 + i * 0.12)}>
             <dt className="font-strong text-[10px] font-bold tracking-[.14em] uppercase" style={{ color: SOFT }}>{k}</dt>
-            <dd className="truncate font-heavy text-[clamp(20px,6vw,32px)] leading-tight font-extrabold tracking-[-.03em]">{v}</dd>
+            <dd className={`font-heavy leading-[1.1] font-extrabold tracking-[-.03em] [overflow-wrap:anywhere] ${v.length > 14 ? "text-[clamp(17px,4.5vw,24px)]" : "text-[clamp(20px,6vw,32px)]"}`}>{v}</dd>
           </motion.div>
         ))}
       </dl>
