@@ -54,6 +54,16 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - **Export:** preserve 9:16 Instagram Story composition and applied film treatment; never alter original uploaded files.
 - **Scope:** the photographed contact sheet only. The user reviewed the screenshot and expressly finalized this slide. No further design iteration requested.
 
+### 5. Wrapped slide 4 — Year in Fits — APPROVED / FINALIZED
+
+- **Look:** minimal fashion-editorial portfolio, inspired by the user's reference.
+- Full-slide **pure white** (`#FFFFFF`) canvas, including outside the photo grid; no aura or gradients.
+- Small, equally sized **3:4 portrait photos** in a centered, evenly spaced three-column grid, with generous white space; no Polaroid borders, shadows, or decorative frames.
+- **Full black-and-white treatment** on all displayed Fit Check images, consistent clean editorial contrast while preserving clothing and face detail; do not modify originals.
+- Minimal black type, dynamic year, discreet `AFTERSET / 2026` masthead and small image sequence numbers (`01`, `02` etc.). **No artist or concert labels** under individual images.
+- Subtle sequential photo fade-in; only real diary Fit Check uploads; preserve existing optional-slide eligibility and 9:16 export.
+- User explicitly chose black and white and moved to the next slide; final visual direction locked.
+
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The four items above are approved as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The five items above are approved as **design decisions**; implementation and testing status are separate.
