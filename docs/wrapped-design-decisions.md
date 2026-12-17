@@ -64,6 +64,16 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Subtle sequential photo fade-in; only real diary Fit Check uploads; preserve existing optional-slide eligibility and 9:16 export.
 - User explicitly chose black and white and moved to the next slide; final visual direction locked.
 
+## Outstanding decisions
+
+### Festival artist population and attended-set logging — PARKED
+
+- Desired UX: when logging a festival, prepopulate its **scheduled lineup** (artist names, ideally for the correct year/day) from a reliable external source when available, rather than requiring the user to type every artist.
+- The user should be able to **select only the sets/artists they actually attended**; the published festival lineup must **never automatically be treated as artists seen live**.
+- Festival logging should still work if artist lineup lookup fails, including the ability to leave attended artists unrecorded and add them later.
+- Outstanding implementation/product choices: lineup data source and coverage/licensing; matching festival edition/year/day; artist deduplication and missing lineup fallback; exact selection UX; multiple distinct sets by the same artist; how unknown/unrecorded attended sets affect Wrapped.
+- **Status: not finalized.** Do not implement speculative lineup automation or count unconfirmed performers in rankings until resolved.
+
 ## Process
 
 Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The five items above are approved as **design decisions**; implementation and testing status are separate.
