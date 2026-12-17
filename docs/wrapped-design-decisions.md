@@ -91,6 +91,13 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Preserve existing layout, styling, animation, responsive behavior, and export. Only revisit for genuine bugs or data accuracy.
 - Design sign-off only; this does not assert that all implementation testing has passed.
 
+### Former slide 8 — Festival Season / Wristbands — DEFERRED FROM V1
+
+- User decided this slide is **not relevant for now**. Skip it in the V1 Wrapped slideshow review and remove it from V1 playback if present.
+- Preserve festival attendance data and the lifetime Festival Wristbands collection in Profile. This decision concerns only the annual Wrapped slide.
+- Renumber following Wrapped slides automatically; **Busiest Month becomes slide 8**.
+- Revisit only if the user wants to add this slide in a future version.
+
 ## Outstanding decisions
 
 ### Festival artist population and attended-set logging — PARKED
