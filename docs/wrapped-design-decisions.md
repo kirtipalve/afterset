@@ -44,6 +44,16 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Count a festival as one primary event, not one event plus each individual festival set. Never fabricate breakdown values.
 - This records approval of the previously discussed Slide 2 concept; no further design changes requested.
 
+### 4. Wrapped slide 3 — Year in the Crowd — APPROVED / FINALIZED
+
+- **Aesthetic:** muted colour film photographs in a pitch-black (`#000000`) contact-sheet frame; dark cinematic editorial archive.
+- **Layout:** tightly spaced, consistently cropped photograph tiles (typically 9–12 when available), narrow black gutters, subtle film perforations and understated frame-number/date labels. Keep existing headline **“2026, IN THE CROWD.”** and the dynamic supporting line **“[X] SHOWS. COUNTLESS MEMORIES.”**
+- **Colour treatment:** non-destructive and consistent across photos. Reduce saturation approximately 15–20%, gently lift shadows, soften harsh highlights, subtly warm midtones while preserving authentic blue/purple/pink stage lighting, and add very restrained analogue grain. Avoid monochrome, sepia, crushed blacks and exaggerated filters.
+- **Animation:** photographs appear sequentially to fill the contact sheet, followed by a brief completed composition. Maintain existing slideshow controls.
+- **Data:** only the user's actual diary photos for the selected year; favour coverage across distinct events, no stock photos, no empty placeholders, skip when none exist.
+- **Export:** preserve 9:16 Instagram Story composition and applied film treatment; never alter original uploaded files.
+- **Scope:** the photographed contact sheet only. The user reviewed the screenshot and expressly finalized this slide. No further design iteration requested.
+
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The three items above are approved as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The four items above are approved as **design decisions**; implementation and testing status are separate.
