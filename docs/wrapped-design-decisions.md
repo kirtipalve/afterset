@@ -74,6 +74,14 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Festivals: only confirmed attended artist sets count, **never** every act on the advertised festival lineup. The implementation details for festival lineup autofill/attended-set logging remain parked.
 - Maintain 9:16 export readability and current navigation. **Scope: Slide 5 only.**
 
+### 7. Former slide 6 — New Discoveries — REMOVED FROM V1
+
+- User approved removing the first-time-artist discoveries slide because for many concertgoers most artists are first-time live experiences, making it repetitive after the artist lineup.
+- Remove it from playback, navigation, progress, transitions and slide-specific export.
+- **Preserve** discovery-related underlying artist data and Music DNA exploration calculations.
+- Remaining slides are automatically renumbered. **Top Genres becomes slide 6.**
+- Approval is a product decision; actual code removal/testing remains an implementation task.
+
 ## Outstanding decisions
 
 ### Festival artist population and attended-set logging — PARKED
