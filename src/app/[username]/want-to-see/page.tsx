@@ -75,7 +75,7 @@ export default function WantToSee() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!name.trim()) return;
-                  store.addBucketArtist(name.trim(), "Other");
+                  store.addBucketArtist(name.trim());
                   store.toast("Added to Want to see", "ok", name.trim());
                   setName("");
                 }}

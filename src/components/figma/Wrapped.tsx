@@ -65,23 +65,23 @@ export default function Wrapped({ lib, u, years, scope }: { lib: Library; u: str
   return (
     <>
       <p className="-mt-2 mb-5 text-[13px] text-muted">Your year in live music, as a story. Pick a year to watch it, or rewatch an earlier one.</p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-5">
         {covers.map((w, i) => {
           const nocturne = w.year === Math.max(...years);
           const look = nocturne ? NOCTURNE : COVER_LOOKS[(years.length - 1 - years.indexOf(w.year)) % COVER_LOOKS.length];
           const dna = w.dna.ready ? w.dna.archetype : null;
           return (
             <button key={w.year} type="button" onClick={() => open(w.year)} aria-label={`Start your ${w.year} Wrapped`}
-              className={`group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-[14px] p-6 text-left transition-transform duration-200 hover:-translate-y-1 ${i === 0 ? "min-h-[320px] sm:col-span-2 lg:row-span-2 lg:min-h-[420px]" : "min-h-[200px]"}`}
+              className={`group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-[14px] p-6 text-left transition-transform duration-200 hover:-translate-y-1 ${i === 0 ? "min-h-[280px] sm:col-span-2 lg:col-span-1 lg:row-span-2 lg:min-h-[340px]" : "min-h-[200px]"}`}
               style={{ ...lookStyle(look), ...rise(i) }}>
               {nocturne && <NocturneLight />}
               {dna && (
                 <span className={nocturne ? "text-[#84647D]" : undefined}>
-                  <Motif kind={dna.key} className={`pointer-events-none absolute -right-10 -bottom-10 transition-transform duration-500 group-hover:scale-105 ${nocturne ? "opacity-[.22]" : "opacity-40"} ${i === 0 ? "size-[300px]" : "size-[170px]"}`} />
+                  <Motif kind={dna.key} className={`pointer-events-none absolute -right-10 -bottom-10 transition-transform duration-500 group-hover:scale-105 ${nocturne ? "opacity-[.22]" : "opacity-40"} ${i === 0 ? "size-[220px]" : "size-[170px]"}`} />
                 </span>
               )}
               <Kicker>Afterset Wrapped</Kicker>
-              <strong className={`${display} mt-2 leading-[.85] ${i === 0 ? "text-[clamp(88px,18vw,168px)]" : "text-[72px]"}`}>{w.year}</strong>
+              <strong className={`${display} mt-2 leading-[.85] ${i === 0 ? "text-[clamp(64px,8.5vw,112px)]" : "text-[72px]"}`}>{w.year}</strong>
               <span className="relative mt-auto pt-6 font-strong text-[14px] font-bold">{plural(w.shows, "show")} · {plural(w.facts.artists.length, "artist")}{dna ? ` · ${dna.name}` : ""}</span>
               <span className="relative mt-3 inline-flex items-center gap-2 font-strong text-[13px] font-bold">
                 <span aria-hidden="true" className="grid size-9 place-items-center rounded-full" style={{ background: look.ink, color: nocturne ? "#10121B" : typeof look.bg === "string" && look.bg.startsWith("#") ? look.bg : "#101924" }}>▶</span>
@@ -140,23 +140,16 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
       requestAnimationFrame(() => { if (!ref.current?.contains(document.activeElement)) ref.current?.focus(); });
     }
   };
-  const replay = useCallback(() => {
-    elapsed.current = 0;
-    setIndex(0);
-    setPaused(false);
-    setRun((r) => r + 1);
-  }, []);
 
+  // The finale's actions: one primary, one quiet text link. Never part of the saved image.
   const summaryActions = (
-    <div className="mt-7 grid gap-2.5">
-      <div className="flex flex-wrap gap-2.5">
-        <button type="button" className={`${light} min-w-[150px]`} onClick={() => save("summary-story")} disabled={!!busy}>{busy === "summary-story" ? "Making your poster…" : "Share your Wrapped"}</button>
-        <button type="button" className="inline-flex min-h-11 cursor-pointer items-center rounded-[9px] px-4 font-strong text-[13px] font-bold ring-1 ring-[#f0f5f455] hover:bg-[#ffffff1a] disabled:opacity-60" onClick={() => save("summary-square")} disabled={!!busy}>{busy === "summary-square" ? "Making…" : "Save square (1:1)"}</button>
-      </div>
-      <div className="flex flex-wrap gap-2.5">
-        <button type="button" className="inline-flex min-h-11 cursor-pointer items-center rounded-[9px] px-4 font-strong text-[13px] font-bold ring-1 ring-[#f0f5f455] hover:bg-[#ffffff1a]" onClick={replay}>Replay</button>
-        <button type="button" className="inline-flex min-h-11 cursor-pointer items-center rounded-[9px] px-4 font-strong text-[13px] font-bold hover:bg-[#ffffff1a]" onClick={close}>Back to Stats</button>
-      </div>
+    <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-6">
+      <button type="button" className={`${light} min-h-12 px-6 text-[14px] sm:min-w-[200px]`} onClick={() => save("summary-story")} disabled={!!busy}>
+        {busy === "summary-story" ? "Making your poster…" : "Share your Wrapped"}
+      </button>
+      <button type="button" className="min-h-11 cursor-pointer self-center font-strong text-[13px] font-bold underline-offset-4 opacity-70 transition-opacity hover:underline hover:opacity-100 sm:self-auto" onClick={close}>
+        Back to Stats
+      </button>
     </div>
   );
   const slides = buildSlides(w, u, summaryActions);
@@ -242,7 +235,7 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
         {/* Tap zones: the left third goes back, the rest goes forward. Controls sit above them. */}
         <button type="button" aria-label="Previous slide" tabIndex={-1} disabled={index === 0} onClick={() => go(-1)} className="absolute top-24 bottom-24 left-0 z-0 w-1/3 cursor-pointer disabled:cursor-default" />
         <button type="button" aria-label="Next slide" tabIndex={-1} disabled={index === last} onClick={() => go(1)} className="absolute top-24 right-0 bottom-24 z-0 w-2/3 cursor-pointer disabled:cursor-default" />
-        <div className={`pointer-events-none relative mx-auto flex h-full flex-col px-5 pt-[max(14px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] sm:px-8 ${slide.wide ? "max-w-[860px]" : "max-w-[620px]"}`}>
+        <div className={`pointer-events-none relative mx-auto flex h-full flex-col px-5 pt-[max(14px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] sm:px-8 max-w-[620px]`}>
           <div className="pointer-events-auto flex gap-1" aria-hidden="true">
             {slides.map((s, i) => (
               <span key={s.key} className="h-[3px] flex-1 overflow-hidden rounded-full" style={{ background: light_ ? "#10192426" : "#f0f5f42b" }}>

@@ -13,6 +13,7 @@
  *  - Crowd photos are show photos with an uploaded image. Fit photos are only those uploaded to
  *    Fit Check. Seeded sample art is never used as someone's memories.
  */
+import { genresReliable, rankGenres, type GenreRank } from "./genres";
 import { wrappedYear, type CityFact, type Dna, type Facts, type WrappedYear } from "./insights";
 import { getEntries } from "./selectors";
 import { EVENT_TYPE_LABEL, type Artist, type Entry, type EventType, type Genre, type Library, type Photo } from "./types";
@@ -74,7 +75,7 @@ export interface YearlyWrappedData {
   /** photos: what the slide shows; total and shows: everything that year; nights: shows among the photos shown. */
   crowd: { photos: WrappedPhoto[]; total: number; shows: number; nights: number } | null;
   fits: { photos: WrappedPhoto[]; total: number; shows: number; nights: number } | null;
-  /** This year's artists, most seen first (ties: seen more in total, then earliest, then name). */
+  /** This year's artists, by shows attended this year where you saw them; ties alphabetical. */
   lineup: LineupArtist[];
   /** At least one artist seen at two or more shows this year. */
   repeats: boolean;
@@ -82,6 +83,8 @@ export interface YearlyWrappedData {
   /** No entries before this year, so every artist is new to the diary. */
   firstLoggedYear: boolean;
   genres: { slices: GenreSlice[]; others: number; knownSets: number; unknownSets: number; evenness: number } | null;
+  /** Top genres by attended sets this year (up to 5, ties alphabetical); null without enough genre data. */
+  topGenres: GenreRank[] | null;
   places: { cities: CityFact[]; countries: Facts["countries"]; topCity: CityFact | null } | null;
   festivals: FestivalEdition[];
   months: { counts: number[]; max: number; busiest: number[]; label: string } | null;
@@ -132,7 +135,7 @@ export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
 
   const lineup: LineupArtist[] = f.artists
     .map((a) => ({ artist: a.artist, count: a.count, total: a.total, first: a.first.event.startDate }))
-    .sort((a, b) => b.count - a.count || b.total - a.total || a.first.localeCompare(b.first) || a.artist.name.localeCompare(b.artist.name))
+    .sort((a, b) => b.count - a.count || a.artist.name.localeCompare(b.artist.name, undefined, { sensitivity: "base" }) || a.artist.id.localeCompare(b.artist.id))
     .map(({ artist, count, total }) => ({ artist, count, total }));
 
   const earlier = getEntries(lib).some((e) => yearOf(e.event.startDate) < year);
@@ -150,6 +153,9 @@ export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
       evenness: f.genres.evenness,
     };
   }
+
+  const ranked = rankGenres(entries);
+  const topGenres = ranked.top.length && genresReliable(ranked.known, ranked.sets) ? ranked.top : null;
 
   const places = f.cities.length ? { cities: f.cities, countries: f.countries, topCity: f.cities[0].count >= 2 ? f.cities[0] : null } : null;
 
@@ -192,6 +198,7 @@ export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
     newArtists: f.newArtists,
     firstLoggedYear: !earlier,
     genres,
+    topGenres,
     places,
     festivals,
     months,

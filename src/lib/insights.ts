@@ -8,7 +8,7 @@
  */
 import { findPlace } from "./geo";
 import { getEntries, hasCountry, located } from "./selectors";
-import type { Artist, Entry, EventType, Genre, Library, Venue } from "./types";
+import { isNamedGenre, type Artist, type Entry, type EventType, type Genre, type Library, type Venue } from "./types";
 import { parseDate, yearOf } from "./util";
 
 export type Scope = "all" | number;
@@ -93,7 +93,7 @@ export interface Facts {
   topCompanion: { name: string; count: number } | null;
 }
 
-const NAMED_GENRE = (g: Genre) => g !== "Other";
+const NAMED_GENRE = isNamedGenre;
 
 function evenness(counts: number[]) {
   const total = counts.reduce((a, b) => a + b, 0);
@@ -322,6 +322,8 @@ export interface Dimension {
   value: number;
   /** The facts behind the score, in words. */
   detail: string;
+  /** False when there's no data to judge by (not the same as a low score). Display only: the score still counts. */
+  available: boolean;
 }
 
 export type ArchetypeKey = "nomad" | "loyalist" | "hopper" | "festival" | "underground";
@@ -373,16 +375,18 @@ export function musicDna(lib: Library, scope: Scope = "all"): Dna {
   const frequency = Math.min(1, f.perMonth / 2);
 
   const dimensions: Dimension[] = [
-    { key: "exploration", label: "Exploration", value: exploration, detail: `${f.showsWithNew} of ${plural(f.showsWithArtists, "show")} introduced an artist you hadn’t seen before` },
+    { key: "exploration", label: "Exploration", value: exploration, detail: `${f.showsWithNew} of ${plural(f.showsWithArtists, "show")} introduced an artist you hadn’t seen before`, available: f.showsWithArtists > 0 },
     {
       key: "diversity", label: "Diversity", value: diversity,
       detail: f.genres.reliable
         ? `${plural(f.genres.shares.length, "genre")}; the biggest, ${f.genres.shares[0].genre}, is ${pct(f.genres.shares[0].share)} of your sets`
         : `Based on show types (${Object.values(f.typeCounts).filter(Boolean).length} kinds); too few sets have a genre to judge by genre`,
+      // Without genre data the score falls back to show types; shown as not enough data, never as low
+      available: f.genres.reliable,
     },
-    { key: "travel", label: "Travel", value: travel, detail: `${f.awayShows} of ${plural(f.shows, "show")} away from ${homeLabel}; ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}` },
-    { key: "loyalty", label: "Loyalty", value: loyalty, detail: `${f.artists.filter((a) => a.total >= 2).length} of ${plural(f.artists.length, "artist")} seen at more than one show` },
-    { key: "frequency", label: "Frequency", value: frequency, detail: `About ${f.perMonth < 1 ? f.perMonth.toFixed(1) : f.perMonth.toFixed(1).replace(/\.0$/, "")} ${f.perMonth === 1 ? "show" : "shows"} a month` },
+    { key: "travel", label: "Travel", value: travel, detail: `${f.awayShows} of ${plural(f.shows, "show")} away from ${homeLabel}; ${plural(f.cities.length, "city", "cities")} in ${plural(f.countries.length, "country", "countries")}`, available: f.shows > 0 },
+    { key: "loyalty", label: "Loyalty", value: loyalty, detail: `${f.artists.filter((a) => a.total >= 2).length} of ${plural(f.artists.length, "artist")} seen at more than one show`, available: f.artists.length > 0 },
+    { key: "frequency", label: "Frequency", value: frequency, detail: `About ${f.perMonth < 1 ? f.perMonth.toFixed(1) : f.perMonth.toFixed(1).replace(/\.0$/, "")} ${f.perMonth === 1 ? "show" : "shows"} a month`, available: f.shows > 0 },
   ];
 
   const festShare = f.festivals.length / n;

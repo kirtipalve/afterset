@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LIBRARY_VERSION } from "../seed";
-import type { Attendance, Library, MusicEvent, Photo, Place, ShowList, Venue } from "../types";
+import type { Artist, Attendance, GenreSource, Library, MusicEvent, Photo, Place, ShowList, Venue } from "../types";
 import type { LibraryProvider } from "./types";
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,6 +34,12 @@ const CITY_VENUE = "city-";
 const cityVenueId = (p: Place) => `${CITY_VENUE}${p.countryCode.toLowerCase()}-${p.city.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}`;
 
 /** Postgres/PostgREST errors that mean the optional-venue migration hasn't run. */
+/** Genre lookup fields from an artist row; absent on databases without the genre columns. */
+const genreFrom = (a: Row): Partial<Artist> => ({
+  ...(Array.isArray(a.genre_tags) && a.genre_tags.length ? { genreTags: a.genre_tags as string[] } : {}),
+  ...(a.genre_source ? { genreSource: a.genre_source as GenreSource } : {}),
+  ...(a.genre_checked_at ? { genreCheckedAt: a.genre_checked_at as string } : {}),
+});
 const needsMigration = (message: string) => /venue_id|country_code|column .*events|could not find the '(city|country|country_code|lat|lng)' column/i.test(message);
 
 function must<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -66,6 +72,8 @@ export class SupabaseLibraryProvider implements LibraryProvider {
   private pending: Library | null = null;
   /** False once a write shows the database predates optional venues. */
   private optionalVenues = true;
+  /** False once a write shows the database predates stored genre lookups (20261217_artist_genres.sql). */
+  private genreColumns = true;
 
   constructor(
     private sb: SupabaseClient,
@@ -133,7 +141,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
         isPublic: profile.is_public as boolean,
         onboarded: profile.onboarded as boolean,
       },
-      artists: artists.map((a) => ({ id: a.id as string, name: a.name as string, genre: a.genre as never, subgenres: a.subgenres as string[], origin: a.origin as string, imageUrl: (a.image_url as string) ?? undefined, hue: a.hue as number, externalIds: a.external_ids as never })),
+      artists: artists.map((a) => ({ id: a.id as string, name: a.name as string, genre: a.genre as never, subgenres: a.subgenres as string[], origin: a.origin as string, imageUrl: (a.image_url as string) ?? undefined, hue: a.hue as number, externalIds: a.external_ids as never, ...genreFrom(a) })),
       venues: allVenues.filter((v) => !v.id.startsWith(CITY_VENUE)),
       events: events.map((e): MusicEvent => {
         const venueId = (e.venue_id as string | null) ?? undefined;
@@ -228,7 +236,7 @@ export class SupabaseLibraryProvider implements LibraryProvider {
     };
 
     await up("profiles", [{ id: uid, username: lib.user.username, display_name: lib.user.displayName, bio: lib.user.bio, avatar_url: avatar, home_city: lib.user.homeCity, pronouns: lib.user.pronouns ?? null, favourites: lib.favourites, is_public: lib.user.isPublic !== false, onboarded: !!lib.user.onboarded }]);
-    await add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {} })));
+    await this.withGenres((g) => add("artists", lib.artists.map((a) => ({ id: a.id, name: a.name, genre: a.genre, subgenres: a.subgenres ?? [], origin: a.origin ?? null, image_url: a.imageUrl ?? null, hue: a.hue, external_ids: a.externalIds ?? {}, ...g(a) }))));
     await add("venues", lib.venues.map((v) => ({ id: v.id, name: v.name, city: v.city, country: v.country, country_code: v.countryCode, lat: v.lat, lng: v.lng, capacity: v.capacity ?? null })));
     await this.writeEvents(lib.events, add);
     // Edits to events and artists that already existed
@@ -239,7 +247,8 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       must(await sb.from("events").update(row).eq("id", e.id));
     }
     for (const a of changed(lib.artists, this.saved.artists)) {
-      must(await sb.from("artists").update({ image_url: a.imageUrl ?? null, external_ids: a.externalIds ?? {} }).eq("id", a.id));
+      // Shared rows: RLS makes this a no-op for artists someone else added
+      await this.withGenres(async (g) => must(await sb.from("artists").update({ image_url: a.imageUrl ?? null, external_ids: a.externalIds ?? {}, genre: a.genre, ...g(a) }).eq("id", a.id)));
     }
     await add("performances", lib.performances.map((p) => ({ id: p.id, event_id: p.eventId, artist_id: p.artistId, day: p.day ?? null, stage: p.stage ?? null, start_time: p.startTime ?? null, is_headliner: !!p.isHeadliner })));
     await up("friends", lib.friends.map((f) => ({ id: f.id, user_id: uid, name: f.name, handle: f.handle ?? null, hue: f.hue })));
@@ -288,6 +297,25 @@ export class SupabaseLibraryProvider implements LibraryProvider {
       lists: new Set(lib.lists.map((l) => l.id)),
     };
     if (fitsUnsaved) throw new Error("Fit Check photos can’t be saved until the database is updated (supabase/migrations/20261216_fit_check.sql).");
+  }
+
+  /**
+   * Runs an artist write with the genre lookup columns, or without them on a database from
+   * before 20261217_artist_genres.sql (the genre itself is still saved; the lookup is cached in
+   * the browser instead).
+   */
+  private async withGenres(write: (g: (a: Artist) => Row) => Promise<unknown>) {
+    const cols = (a: Artist): Row => ({ genre_tags: a.genreTags ?? [], genre_source: a.genreSource ?? null, genre_checked_at: a.genreCheckedAt ?? null });
+    if (this.genreColumns) {
+      try {
+        await write(cols);
+        return;
+      } catch (err) {
+        if (!/genre_(tags|source|checked_at)/i.test(String((err as Error).message))) throw err;
+        this.genreColumns = false;
+      }
+    }
+    await write(() => ({}));
   }
 
   /** Writes events, with a fallback for databases from before venues were optional. */

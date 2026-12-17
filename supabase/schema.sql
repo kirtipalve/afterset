@@ -35,6 +35,9 @@ create table if not exists public.artists (
   name         text not null,
   genre        text not null,
   subgenres    text[] not null default '{}',
+  genre_tags   text[] not null default '{}',            -- original tags behind the genre
+  genre_source text check (genre_source is null or genre_source in ('user', 'musicbrainz', 'lastfm', 'none')),
+  genre_checked_at timestamptz,
   origin       text,
   image_url    text,
   hue          int not null default 0,

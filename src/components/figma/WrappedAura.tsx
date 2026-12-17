@@ -33,9 +33,10 @@ export const AURA: Record<string, AuraTheme> = {
   // The lookbook is a plain white page: no light at all
   fits: { base: "#ffffff", colors: ["#ffffff"], strength: 0, light: true },
   lineup: t(["#4b3bc4", "#2f6bff", PINK, "#6a5ae0"]),
-  new: t(["#2f6bff", "#4b3bc4", PINK, "#3f8cff"]),
-  genres: t(["#4a72d0", PINK, "#36abab", "#d0913a"]),
-  places: t(["#1f9a9c", "#5fd3d0", "#26878a"]),
+  // Top genres: a flat Swiss editorial page, no light
+  genres: { base: "#F8F7F3", colors: ["#F8F7F3"], strength: 0, light: true },
+  // Travel map: white paper, no light
+  places: { base: "#FFFFFF", colors: ["#FFFFFF"], strength: 0, light: true },
   festivals: t(["#c42d8c", "#d9a03a", "#a32c74"]),
   months: t(["#356bb8", "#7a4fd0", PINK, "#4a72d0"]),
   night: t(["#b8eeef", PINK, "#4a72d0"], 0.65),

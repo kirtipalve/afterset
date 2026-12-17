@@ -6,13 +6,14 @@ import { Btn, ShowRow, StatStrip, monoDate, toneFor } from "@/components/ui";
 import { largeArtistImage } from "@/lib/artistImage";
 import { catalog } from "@/lib/providers/catalog";
 import { getCollection, getPlanned } from "@/lib/selectors";
-import { fmtRating } from "@/lib/stats";
+import { fmtRating, GENRE_COLORS } from "@/lib/stats";
 import { useStore } from "@/lib/store";
+import { isNamedGenre, type Genre } from "@/lib/types";
 import { cn, initials } from "@/lib/util";
 
 export default function ArtistPage() {
   const { id } = useParams<{ id: string }>();
-  const { lib, ready, signedIn, toggleBucket } = useStore();
+  const { lib, ready, signedIn, toggleBucket, setArtistGenre } = useStore();
   if (!ready) return <Loading />;
   const artist = catalog.getArtist(id, lib);
   if (!artist)
@@ -42,7 +43,20 @@ export default function ArtistPage() {
         </div>
         <div>
           <h1>{artist.name}</h1>
-          <p>{[artist.genre !== "Other" ? artist.genre : null, artist.origin].filter(Boolean).join(" · ") || "Artist"}</p>
+          <p>{[isNamedGenre(artist.genre) ? artist.genre : null, artist.origin].filter(Boolean).join(" · ") || "Artist"}</p>
+          {signedIn && (
+            <label className="genre-edit" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 11, color: "var(--secondary)" }}>
+              Genre
+              <select
+                value={artist.genre}
+                onChange={(e) => setArtistGenre(artist.id, e.target.value as Genre)}
+                style={{ background: "var(--surface)", color: "var(--text)", border: "1px solid var(--divider)", borderRadius: 6, padding: "4px 6px", font: "inherit" }}
+              >
+                {(Object.keys(GENRE_COLORS) as Genre[]).map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+              {artist.genreSource === "user" ? <span>Set by you</span> : artist.genreSource === "musicbrainz" || artist.genreSource === "lastfm" ? <span>From {artist.genreSource === "musicbrainz" ? "MusicBrainz" : "Last.fm"}</span> : null}
+            </label>
+          )}
           {signedIn && !col && (
             <div className="owner-actions">
               <Btn primary={!wanted} icon={wanted ? "check" : "plus"} onClick={() => toggleBucket(id)}>

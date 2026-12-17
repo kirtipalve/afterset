@@ -10,7 +10,9 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "verify:seed": "tsx scripts/verify-seed.ts",
-    "verify:wrapped": "tsx scripts/verify-wrapped.ts"
+    "verify:wrapped": "tsx scripts/verify-wrapped.ts",
+    "verify:genres": "tsx scripts/verify-genres.ts",
+    "backfill:genres": "tsx scripts/backfill-genres.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",

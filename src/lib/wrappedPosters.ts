@@ -7,7 +7,7 @@
 import { wrappedDisplay, wrappedKicker, wrappedSerif } from "@/components/figma/wrappedFonts";
 import { buildFingerprint, drawFingerprint, scoresFrom } from "./dnaArt";
 import type { Dna } from "./insights";
-import { crowdCount, type WrappedPhoto, type YearlyWrappedData } from "./wrapped";
+import { crowdCount, type LineupArtist, type WrappedPhoto, type YearlyWrappedData } from "./wrapped";
 import { MONTHS_LONG } from "./util";
 
 export type PosterFormat = "story" | "square";
@@ -17,7 +17,6 @@ const NIGHT = "#101924";
 const INK = "#f0f5f4";
 const SOFT = "#b7c8d2";
 const ICE = "#b8eeef";
-export const GENRE_COLOURS = ["#36abab", "#4a72d0", "#7f9f32", "#c4568c", "#d07f35", "#5d6878"];
 
 function fonts() {
   const css = getComputedStyle(document.documentElement);
@@ -61,7 +60,7 @@ function backdrop(ctx: CanvasRenderingContext2D, W: number, H: number) {
   glow(W * 0.95, H * 0.32, W * 0.8, "rgba(53,107,184,.5)");
 }
 
-function grain(ctx: CanvasRenderingContext2D, W: number, H: number, alpha = 0.06) {
+function grain(ctx: CanvasRenderingContext2D, W: number, H: number, alpha = 0.06, x = 0, y = 0) {
   const tile = document.createElement("canvas");
   tile.width = tile.height = 128;
   const t = tile.getContext("2d")!;
@@ -78,7 +77,7 @@ function grain(ctx: CanvasRenderingContext2D, W: number, H: number, alpha = 0.06
   ctx.globalAlpha = alpha;
   ctx.globalCompositeOperation = "overlay";
   ctx.fillStyle = ctx.createPattern(tile, "repeat")!;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(x, y, W, H);
   ctx.restore();
 }
 
@@ -121,15 +120,9 @@ function brand(ctx: CanvasRenderingContext2D, sans: string, x: number, y: number
 
 /* ------------------------------------------------------------------ photo grids and grades */
 
-type Frame = "wide" | "story";
-/** The contact sheet's grid. n is always a whole-grid count (see crowdCount). */
-export function crowdGrid(n: number, frame: Frame): { cols: number; rows: number } {
+/** The contact sheet's grid: landscape 3:2 frames. n is always a whole-grid count (see crowdCount). */
+export function crowdGrid(n: number, frame: "wide" | "story"): { cols: number; rows: number } {
   const cols = frame === "wide" ? (n === 4 ? 2 : n <= 3 ? n : n === 12 ? 4 : 3) : n <= 3 ? 1 : n <= 6 ? 2 : 3;
-  return { cols, rows: Math.ceil(n / cols) };
-}
-/** The lookbook's grid: two columns in a 9:16 story, wider rows on a desktop slide. */
-export function fitsGrid(n: number, frame: Frame): { cols: number; rows: number } {
-  const cols = frame === "wide" ? (n === 4 ? 2 : 3) : 2;
   return { cols, rows: Math.ceil(n / cols) };
 }
 
@@ -138,9 +131,25 @@ export function fitsGrid(n: number, frame: Frame): { cols: number; rows: number 
  * posters as the matching per-pixel grades below.
  */
 export const CROWD_GRADE = "saturate(.82) contrast(.96) brightness(1.02)";
-export const fitsGrade = (exposure: number) => `brightness(${exposure.toFixed(2)}) sepia(.12) saturate(.9) contrast(.9)`;
 
-/** How much to lift a photo so very dark ones stay visible: 1 (as is) to 1.6. */
+/**
+ * Fits: black and white 35mm. About -0.4 EV under a matched exposure, then a soft tone curve:
+ * blacks stop at deep charcoal, whites roll off below paper white, and the gentle S keeps detail
+ * in faces, dark clothing and shadows. Grain is added on top.
+ */
+export const FITS_EV = 0.76;
+export function fitsTone(v: number): number {
+  const ss = v * v * (3 - 2 * v);
+  return 0.075 + 0.8 * (0.62 * v + 0.38 * ss);
+}
+/** The same curve as an SVG table, for the slide's CSS filter. */
+export const FITS_TONE_TABLE = Array.from({ length: 17 }, (_, i) => fitsTone(i / 16).toFixed(4)).join(" ");
+export const FITS_FILTER_ID = "afterset-fits-bw";
+export const FITS_GRAIN = 0.14;
+/** Every photo is brought to a similar brightness first, so the set reads as one series. */
+export const fitsGrade = (exposure: number) => `brightness(${(exposure * FITS_EV).toFixed(3)}) url(#${FITS_FILTER_ID})`;
+
+/** Brightness to bring a photo's average towards the others': 0.85 to 1.4. */
 export function photoExposure(img: HTMLImageElement): number {
   try {
     const c = document.createElement("canvas");
@@ -151,7 +160,7 @@ export function photoExposure(img: HTMLImageElement): number {
     let sum = 0;
     for (let i = 0; i < d.length; i += 4) sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
     const mean = sum / (d.length / 4);
-    return Math.max(1, Math.min(1.6, 0.4 / Math.max(0.05, mean)));
+    return Math.max(0.85, Math.min(1.4, 0.46 / Math.max(0.05, mean)));
   } catch {
     return 1;
   }
@@ -184,15 +193,9 @@ function grade(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
       r += 0.028 * warm; g += 0.008 * warm; b -= 0.022 * warm;
       r = shoulder(r); g = shoulder(g); b = shoulder(b);
     } else {
-      r *= exposure; g *= exposure; b *= exposure;
-      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      r = l + (r - l) * 0.88; g = l + (g - l) * 0.88; b = l + (b - l) * 0.88;
-      r = (r - 0.5) * 0.9 + 0.5; g = (g - 0.5) * 0.9 + 0.5; b = (b - 0.5) * 0.9 + 0.5;
-      // Warmth that grows with brightness, so skin in shadow isn't turned orange
-      r += 0.04 * l; g += 0.012 * l; b -= 0.035 * l;
-      // Faded blacks
-      r = 0.05 + r * 0.95; g = 0.045 + g * 0.955; b = 0.04 + b * 0.96;
-      r = shoulder(r); g = shoulder(g); b = shoulder(b);
+      // Black and white: luminance, then the fits tone curve
+      const l = Math.min(1, (0.2126 * r + 0.7152 * g + 0.0722 * b) * exposure * FITS_EV);
+      r = g = b = fitsTone(l);
     }
     d[i] = Math.max(0, Math.min(255, r * 255));
     d[i + 1] = Math.max(0, Math.min(255, g * 255));
@@ -297,6 +300,8 @@ export async function fitsPoster(w: YearlyWrappedData): Promise<Blob> {
     const rowW = inRow * tw + (inRow - 1) * gapX;
     const x = (W - rowW) / 2 + col * (tw + gapX), y = y0 + row * (th + gapY);
     cover(ctx, img, x, y, tw, th, 0.3);
+    grade(ctx, x, y, tw, th, "fits", photoExposure(img));
+    grain(ctx, tw, th, FITS_GRAIN, x, y);
     ctx.fillStyle = "rgba(17,17,17,.7)";
     ctx.font = `800 18px ${sans}`;
     spaced(ctx, String(i + 1).padStart(2, "0"), x + tw / 2, y + th + 34, 3);
@@ -326,16 +331,35 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, cx: number, y: numb
   ctx.textAlign = align;
 }
 
-/** Lineup tiers: the headliner, the next two, then everyone else. Shared with the slide. */
+export const LINEUP_MAX = 20;
+/** Artists seen the same number of times share a tier; level runs from 0 (seen most) to 1. */
+export interface LineupTier { count: number; artists: LineupArtist[]; level: number }
+
+/**
+ * The lineup poster, shared with the slide: at most 20 names, grouped by how many shows you saw
+ * them at. Equal counts get equal billing; when everyone was seen equally there's no headliner.
+ */
 export function lineupTiers(w: YearlyWrappedData) {
-  const all = w.lineup.slice(0, 24);
-  return { head: all[0], second: all.slice(1, 3), rest: all.slice(3) };
+  const shown = w.lineup.slice(0, LINEUP_MAX);
+  const tiers: LineupTier[] = [];
+  for (const a of shown) {
+    const last = tiers[tiers.length - 1];
+    if (last && last.count === a.count) last.artists.push(a);
+    else tiers.push({ count: a.count, artists: [a], level: 0 });
+  }
+  tiers.forEach((t, i) => (t.level = tiers.length === 1 ? 1 : i / (tiers.length - 1)));
+  return { tiers, equal: tiers.length === 1, more: w.lineup.length - shown.length, unique: w.lineup.length };
+}
+
+/** Lineup type size at full scale: bigger for artists seen more; one size for everyone when all are equal. */
+export function lineupSize(t: LineupTier, equal: boolean, top: number, bottom: number, even: number) {
+  return equal ? even : Math.round(top - (top - bottom) * t.level);
 }
 
 export async function lineupPoster(w: YearlyWrappedData, username: string): Promise<Blob> {
   const { c, ctx, W, H, sans, display, kicker } = await setup("story");
   backdrop(ctx, W, H);
-  const { head, second, rest } = lineupTiers(w);
+  const { tiers, equal, more, unique } = lineupTiers(w);
   ctx.textAlign = "center";
   ctx.fillStyle = ICE;
   ctx.font = `400 26px ${kicker}`;
@@ -346,112 +370,112 @@ export async function lineupPoster(w: YearlyWrappedData, username: string): Prom
   ctx.fillStyle = SOFT;
   ctx.font = `700 30px ${sans}`;
   ctx.fillText(w.repeats ? "THE ARTISTS YOU KEPT COMING BACK TO" : "YOUR LIVE LINEUP", W / 2, 400);
-  let y = 620;
-  if (head) {
-    ctx.fillStyle = INK;
-    ctx.font = `800 ${fit(ctx, head.artist.name.toUpperCase(), 800, display, 110, W - 120)}px ${display}`;
-    ctx.fillText(head.artist.name.toUpperCase(), W / 2, y);
-    ctx.fillStyle = ICE;
-    ctx.font = `800 40px ${sans}`;
-    ctx.fillText(`${head.count} ${head.count === 1 ? "TIME" : "TIMES"}`, W / 2, y + 66);
-    y += 220;
-  }
-  for (const a of second) {
-    ctx.fillStyle = INK;
-    const t = `${a.artist.name.toUpperCase()}${a.count > 1 ? ` ×${a.count}` : ""}`;
-    ctx.font = `600 ${fit(ctx, t, 600, display, 62, W - 160)}px ${display}`;
-    ctx.fillText(t, W / 2, y);
-    y += 112;
-  }
-  if (rest.length) {
-    y += 30;
-    ctx.fillStyle = SOFT;
-    ctx.font = `800 44px ${sans}`;
-    let line = "";
-    const lines: string[] = [];
-    for (const a of rest) {
-      const t = a.artist.name.toUpperCase();
-      const next = line ? `${line}  ·  ${t}` : t;
-      if (ctx.measureText(next).width > W - 160 && line) {
-        lines.push(line);
-        line = t;
-      } else line = next;
+
+  // Lay the tiers out at a scale that fits between the title and the footer; names wrap, never clip
+  const maxW = W - 160, top = 490, bottom = H - 250;
+  const fontOf = (t: LineupTier, size: number) => `${!equal && t.level === 0 ? 800 : 600} ${size}px ${display}`;
+  const caption = (t: LineupTier) => (!equal && t.count > 1 ? `${t.count} TIMES` : "");
+  const layout = (scale: number) => {
+    let h = 0;
+    const blocks = tiers.map((t) => {
+      let size = Math.round(lineupSize(t, equal, 112, 46, 58) * scale);
+      ctx.font = fontOf(t, size);
+      // A single name wider than the page shrinks its whole tier, so ties stay equal
+      const widest = Math.max(...t.artists.map((a) => ctx.measureText(a.artist.name.toUpperCase()).width));
+      if (widest > maxW) {
+        size = Math.floor((size * maxW) / widest);
+        ctx.font = fontOf(t, size);
+      }
+      const lines: string[] = [];
+      let line = "";
+      for (const a of t.artists) {
+        const name = a.artist.name.toUpperCase();
+        const next = line ? `${line}  ·  ${name}` : name;
+        if (line && ctx.measureText(next).width > maxW) {
+          lines.push(line);
+          line = name;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+      const lh = Math.round(size * 1.18), cap = caption(t) ? 52 : 0;
+      const bh = lines.length * lh + cap;
+      h += bh;
+      return { t, size, lines, lh, cap, bh };
+    });
+    h += (blocks.length - 1) * 34;
+    return { blocks, h };
+  };
+  let scale = 1, plan = layout(1);
+  while (plan.h > bottom - top && scale > 0.3) plan = layout((scale -= 0.04));
+  let y = top + Math.max(0, (bottom - top - plan.h) / 2);
+  for (const b of plan.blocks) {
+    ctx.fillStyle = b.t.level === 0 || equal ? INK : b.t.level < 0.6 ? INK : SOFT;
+    ctx.font = fontOf(b.t, b.size);
+    b.lines.forEach((l, i) => ctx.fillText(l, W / 2, y + b.size + i * b.lh));
+    y += b.lines.length * b.lh;
+    if (b.cap) {
+      ctx.fillStyle = ICE;
+      ctx.font = `800 26px ${sans}`;
+      spaced(ctx, caption(b.t), W / 2, y + 30, 4);
     }
-    if (line) lines.push(line);
-    for (const l of lines.slice(0, 7)) {
-      ctx.fillText(l, W / 2, y);
-      y += 66;
-    }
+    y += b.cap + 34;
   }
+  ctx.fillStyle = SOFT;
+  ctx.font = `800 26px ${sans}`;
+  const foot = [more > 0 ? `+ ${more} MORE ${more === 1 ? "ARTIST" : "ARTISTS"}` : "", `${unique} ${unique === 1 ? "ARTIST" : "ARTISTS"} SEEN LIVE`].filter(Boolean).join("   ·   ");
+  spaced(ctx, foot, W / 2, H - 180, 3);
   brand(ctx, sans, W / 2, H - 90, ICE, "center");
   return done(c);
 }
 
-/** Deterministic pseudo-random numbers, so the constellation looks the same every time. */
-export function seeded(seed: number) {
-  let s = seed % 2147483647 || 1;
-  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-}
-
-/** Cluster centres and dot positions for the genre constellation (0–1 space). Shared with the slide. */
-export function constellation(w: YearlyWrappedData, maxDots = 90) {
-  const g = w.genres!;
-  const slices = [...g.slices.map((s, i) => ({ label: s.genre as string, sets: s.sets, share: s.share, colour: GENRE_COLOURS[i] })), ...(g.others ? [{ label: "Other genres", sets: g.others, share: g.others / g.knownSets, colour: GENRE_COLOURS[5] }] : [])];
-  const scale = Math.min(1, maxDots / g.knownSets);
-  const centres = [[0.5, 0.42], [0.22, 0.2], [0.78, 0.24], [0.24, 0.72], [0.76, 0.7], [0.5, 0.86]];
-  const rand = seeded(w.year * 31 + g.knownSets);
-  return slices.map((s, i) => {
-    const [cx, cy] = centres[i];
-    const n = Math.max(1, Math.round(s.sets * scale));
-    const r = 0.05 + 0.16 * Math.sqrt(s.share);
-    const dots = Array.from({ length: n }, () => {
-      const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
-      return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.9, from: { x: rand(), y: rand() } };
-    });
-    return { ...s, cx, cy, r, dots };
-  });
-}
-
+/** Top genres: a Swiss editorial ranking, red on paper. Ranks and genre names only. */
 export async function genrePoster(w: YearlyWrappedData): Promise<Blob> {
-  const { c, ctx, W, H, sans, display } = await setup("story");
-  backdrop(ctx, W, H);
-  const clusters = constellation(w);
-  const box = { x: 60, y: 330, w: W - 120, h: 1120 };
-  for (const cl of clusters) {
-    for (const d of cl.dots) {
-      ctx.fillStyle = cl.colour;
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.arc(box.x + d.x * box.w, box.y + d.y * box.h, cl === clusters[0] ? 11 : 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = INK;
-    ctx.textAlign = "center";
-    ctx.font = `800 ${cl === clusters[0] ? 44 : 30}px ${sans}`;
-    ctx.fillText(cl.label.toUpperCase(), box.x + cl.cx * box.w, box.y + (cl.cy + cl.r) * box.h + 54);
-    ctx.fillStyle = SOFT;
-    ctx.font = `700 26px ${sans}`;
-    ctx.fillText(`${Math.round(cl.share * 100)}%`, box.x + cl.cx * box.w, box.y + (cl.cy + cl.r) * box.h + 90);
-  }
+  const { c, ctx, W, H, sans, display, kicker } = await setup("story");
+  const RED = "#B3262E", X = 96, maxW = W - X * 2;
+  ctx.fillStyle = "#F8F7F3";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = RED;
   ctx.textAlign = "left";
-  ctx.fillStyle = INK;
-  const top = w.genres!.slices[0].genre.toUpperCase();
-  const head = w.genres!.evenness >= 0.75 ? "YOUR YEAR HAD RANGE." : `${top} HAD YOUR HEART.`;
-  ctx.font = `600 ${fit(ctx, head, 600, display, 64, W - 140, 22)}px ${display}`;
-  ctx.fillText(head, 70, 200);
-  ctx.fillStyle = SOFT;
-  ctx.font = `700 28px ${sans}`;
-  ctx.fillText(`${w.year} · share of ${w.genres!.knownSets} sets with a known genre`, 72, 258);
-  brand(ctx, sans, 72, H - 90);
+  ctx.font = `800 24px ${sans}`;
+  ctx.fillText(`AFTERSET / ${w.year}`, X, 200);
+  ctx.font = `800 132px ${display}`;
+  ctx.fillText("YOUR TOP", X, 400);
+  ctx.fillText("GENRES.", X, 540);
+  ctx.fillRect(X, 640, maxW, 3);
+  const top = w.topGenres ?? [];
+  const nameX = X + 130, nameW = W - X - nameX;
+  let y = 640;
+  top.forEach((g, i) => {
+    const weight = i === 0 ? 800 : 600;
+    const name = g.genre.toUpperCase();
+    // Shrink to fit; a name that still won't fit on one line wraps at its spaces
+    const size = fit(ctx, name, weight, display, i === 0 ? 92 : 76, nameW, 44);
+    ctx.font = `${weight} ${size}px ${display}`;
+    const lines: string[] = [];
+    for (const word of name.split(" ")) {
+      const last = lines[lines.length - 1];
+      if (last && ctx.measureText(`${last} ${word}`).width <= nameW) lines[lines.length - 1] = `${last} ${word}`;
+      else lines.push(word);
+    }
+    const lh = size * 1.08, rowH = Math.max(190, lines.length * lh + 90);
+    const base = y + (rowH - lines.length * lh) / 2 + size * 0.8;
+    lines.forEach((l, k) => ctx.fillText(l, nameX, base + k * lh));
+    ctx.font = `400 30px ${kicker}`;
+    ctx.fillText(String(i + 1).padStart(2, "0"), X, base);
+    y += rowH;
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(X, y, maxW, 2);
+    ctx.globalAlpha = 1;
+  });
+  brand(ctx, sans, X, H - 110, RED, "left");
   return done(c);
 }
 
-/** Point on the five-axis fingerprint (0–1 space). Shared with the slide. */
-export const axisPoint = (i: number, v: number, n = 5) => {
-  const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-  return [0.5 + Math.cos(a) * 0.36 * v, 0.5 + Math.sin(a) * 0.36 * v] as const;
-};
+/** A Music DNA score in words, or null when there's no data to judge by. Shared with the slide. */
+export function dnaLevel(d: { value: number; available: boolean }): "Low" | "Moderate" | "High" | "Very High" | null {
+  if (!d.available) return null;
+  return d.value < 0.25 ? "Low" : d.value < 0.5 ? "Moderate" : d.value < 0.75 ? "High" : "Very High";
+}
 
 export async function dnaPoster(w: YearlyWrappedData): Promise<Blob> {
   const { c, ctx, W, H, sans, display, kicker } = await setup("story");
@@ -472,41 +496,27 @@ export async function dnaPoster(w: YearlyWrappedData): Promise<Blob> {
     ctx.font = `700 36px ${sans}`;
     ctx.fillText(dna.archetype.tagline, 70, 1312);
   }
-  // A small radar with the five scores beside it
-  const S = 330, ox = 70, oy = 1390;
-  const p = (i: number, v: number) => {
-    const [x, y] = axisPoint(i, v);
-    return [ox + x * S, oy + y * S] as const;
-  };
-  ctx.strokeStyle = "rgba(240,245,244,.2)";
-  ctx.lineWidth = 2;
-  for (const r of [0.5, 1]) {
-    ctx.beginPath();
-    dna.dimensions.forEach((_, i) => (i ? ctx.lineTo(...p(i, r)) : ctx.moveTo(...p(i, r))));
-    ctx.closePath();
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  dna.dimensions.forEach((d, i) => (i ? ctx.lineTo(...p(i, Math.max(0.04, d.value))) : ctx.moveTo(...p(i, Math.max(0.04, d.value)))));
-  ctx.closePath();
-  ctx.fillStyle = "rgba(184,238,239,.25)";
-  ctx.fill();
-  ctx.strokeStyle = ICE;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  const lx = 470, lw = W - 70 - lx;
+  // Five bars: length from the score, no numbers or words
+  const bx = 70, bw = W - 140;
   dna.dimensions.forEach((d, i) => {
-    const y = 1420 + i * 62;
-    ctx.fillStyle = SOFT;
-    ctx.font = `800 28px ${sans}`;
+    const y = 1420 + i * 66;
+    const level = dnaLevel(d);
     ctx.textAlign = "left";
-    ctx.fillText(d.label.toUpperCase(), lx, y);
-    ctx.fillStyle = ICE;
-    ctx.font = `800 34px ${sans}`;
-    ctx.textAlign = "right";
-    ctx.fillText(String(Math.round(d.value * 100)), lx + lw, y);
+    ctx.fillStyle = SOFT;
+    ctx.font = `400 22px ${kicker}`;
+    ctx.fillText(d.label.toUpperCase(), bx, y);
+    if (!level) {
+      // No data: a dotted track, so it never reads as a low score
+      ctx.fillStyle = "rgba(240,245,244,.3)";
+      for (let x = bx; x < bx + bw; x += 14) ctx.fillRect(x, y + 18, 5, 5);
+      return;
+    }
     ctx.fillStyle = "rgba(240,245,244,.14)";
-    ctx.fillRect(lx, y + 16, lw, 2);
+    ctx.fillRect(bx, y + 18, bw, 5);
+    {
+      ctx.fillStyle = ICE;
+      ctx.fillRect(bx, y + 18, Math.max(10, bw * d.value), 5);
+    }
   });
   ctx.textAlign = "left";
   if (!dna.ready) {
@@ -521,11 +531,13 @@ export async function dnaPoster(w: YearlyWrappedData): Promise<Blob> {
 /** The rows of the final poster. Shared with the slide. */
 export function summaryRows(w: YearlyWrappedData): [string, string][] {
   const f = w.facts;
+  const top = w.lineup[0];
   return [
     ["Shows", String(w.shows)],
-    ["Artists", String(f.artists.length)],
-    ...(w.lineup[0] ? [["Most seen", `${w.lineup[0].artist.name}${w.lineup[0].count > 1 ? ` ×${w.lineup[0].count}` : ""}`] as [string, string]] : []),
-    ...(w.genres ? [["Top genre", w.genres.slices[0].genre] as [string, string]] : []),
+    ["Unique artists", String(f.artists.length)],
+    // Only a clear leader: seen at more shows than every other artist this year, and more than once
+    ...(top && top.count >= 2 && top.count > (w.lineup[1]?.count ?? 0) ? [["Most seen", `${top.artist.name} ×${top.count}`] as [string, string]] : []),
+    ...(w.topGenres ? [["Top genre", w.topGenres[0].genre] as [string, string]] : []),
     ["Cities", String(f.cities.length)],
     ...(w.festivals.length ? [["Festivals", String(w.festivals.length)] as [string, string]] : []),
     ...(w.months ? [["Busiest month", w.months.busiest.length > 2 ? `${w.months.busiest.length} months tied` : w.months.busiest.map((m) => MONTHS_LONG[m]).join(" & ")] as [string, string]] : []),

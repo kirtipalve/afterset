@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { applyGenre, correctGenre, GENRE_RETRY_DAYS, needsGenre, type GenreResult } from "./genres";
 import { resolvePlace } from "./geo";
 import { LocalLibraryProvider } from "./providers/local";
 import { getSupabase, SupabaseLibraryProvider, supabaseConfigured } from "./providers/supabase";
@@ -87,6 +88,8 @@ interface StoreValue {
   updateAttendance: (attendanceId: string, patch: Partial<Pick<Attendance, "friendIds" | "performanceIds" | "status" | "ticket" | "liked" | "tags" | "sets" | "coverPhotoId">>) => void;
   /** Moves a show to another date. A multi-day event keeps its length. */
   setEventDate: (eventId: string, startDate: string) => void;
+  /** A genre correction: kept from now on, never replaced by a lookup. */
+  setArtistGenre: (artistId: string, genre: Genre) => void;
   setFriendsByName: (attendanceId: string, names: string[]) => void;
   saveList: (list: Partial<ShowList> & { title: string }) => ShowList;
   deleteList: (id: string) => void;
@@ -111,8 +114,8 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-/** Genre for artists added by hand. "Other" keeps them out of genre stats rather than guessing. */
-const GENERIC_GENRE: Genre = "Other";
+/** Genre for new artists until it's looked up: Unknown keeps them out of genre stats rather than guessing. */
+const GENERIC_GENRE: Genre = "Unknown";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   // The first render uses the fixed seed, so server and client HTML match. Saved data is loaded after mount.
@@ -273,6 +276,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       photoLookup.current = false;
     })();
     return () => { stop = true; photoLookup.current = false; };
+  }, [ready, artistCount, mutate]);
+
+  // Genres, looked up once per artist on the server (MusicBrainz, then Last.fm) and stored on the
+  // artist. Results are also kept in this browser, for shared artists whose row we can't update.
+  // A correction by the user is never overwritten (applyGenre checks again when the answer arrives).
+  const genreLookup = useRef(false);
+  useEffect(() => {
+    if (!ready || genreLookup.current) return;
+    const CACHE_KEY = "afterset:genres";
+    let cache: Record<string, GenreResult & { at: string }> = {};
+    try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}"); } catch {}
+    const now = Date.now();
+    const fresh = (r?: { at: string; source: string }) => !!r && (r.source !== "none" || now - Date.parse(r.at) < GENRE_RETRY_DAYS * 86_400_000);
+    const cached = libRef.current.artists.filter((a) => needsGenre(a, now) && fresh(cache[a.id]));
+    if (cached.length) {
+      const ids = new Set(cached.map((a) => a.id));
+      mutate((l) => ({ ...l, artists: l.artists.map((a) => (ids.has(a.id) && needsGenre(a, now) ? applyGenre(a, cache[a.id], cache[a.id].at) : a)) }));
+    }
+    const todo = libRef.current.artists.filter((a) => needsGenre(a, now) && !fresh(cache[a.id]));
+    if (!todo.length) return;
+    genreLookup.current = true;
+    let stop = false;
+    void (async () => {
+      let waits = 0;
+      for (let i = 0; i < todo.length && !stop; i += 6) {
+        const batch = todo.slice(i, i + 6).filter((a) => !cache[a.id]);
+        if (!batch.length) continue;
+        const res = await fetch("/api/artists/genres", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ artists: batch.map((a) => ({ id: a.id, name: a.name, spotifyId: a.externalIds?.spotify, musicbrainzId: a.externalIds?.musicbrainz })) }),
+        }).catch(() => null);
+        const body = res?.ok ? ((await res.json()) as { results: Record<string, GenreResult>; error?: string; retryAfter?: number }) : null;
+        if (!body) break;
+        const at = new Date().toISOString();
+        const got = Object.entries(body.results);
+        for (const [id, r] of got) cache[id] = { ...r, at };
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch {}
+        if (got.length && !stop) mutate((l) => ({ ...l, artists: l.artists.map((a) => (body.results[a.id] ? applyGenre(a, body.results[a.id], at) : a)) }));
+        if (body.error) {
+          // Busy (our per-minute limit or MusicBrainz): wait and carry on with this batch, a few
+          // times at most; a service that stays down is tried again on a later visit
+          if (++waits > 6) break;
+          await new Promise((r) => setTimeout(r, Math.min(90, body.retryAfter ?? 30) * 1000));
+          i -= 6;
+        }
+      }
+      genreLookup.current = false;
+    })();
+    return () => { stop = true; genreLookup.current = false; };
   }, [ready, artistCount, mutate]);
 
   const ensureFriend = (l: Library, name: string): [Library, string] => {
@@ -479,6 +532,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       updateAttendance: (attendanceId, patch) =>
         mutate((l) => ({ ...l, attendances: l.attendances.map((a) => (a.id === attendanceId ? { ...a, ...patch } : a)) })),
+      setArtistGenre: (artistId, genre) => {
+        mutate((l) => ({ ...l, artists: l.artists.map((a) => (a.id === artistId ? correctGenre(a, genre) : a)) }));
+        toast("Genre updated");
+      },
       setEventDate: (eventId, startDate) =>
         mutate((l) => ({
           ...l,

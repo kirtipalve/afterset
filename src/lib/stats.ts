@@ -14,6 +14,7 @@ export const GENRE_COLORS: Record<Genre, string> = {
   "Hip-Hop & R&B": "#F25F5C",
   "Soul & Funk": "#E8B4FF",
   Other: "#9A9EA6",
+  Unknown: "#5F636B",
 };
 
 /** One key per city: the same name in the same country is the same city. */

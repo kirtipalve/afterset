@@ -9,7 +9,7 @@ import { catalog } from "@/lib/providers/catalog";
 import type { CatalogEvent } from "@/lib/providers/types";
 import { getEntries } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
-import type { Artist } from "@/lib/types";
+import { isNamedGenre, type Artist } from "@/lib/types";
 import { cn, initials } from "@/lib/util";
 
 const TABS = ["Shows", "Artists", "Venues", "Lists"] as const;
@@ -165,7 +165,7 @@ function Search() {
                       <span className={cn("artist-thumb", `tone-${toneFor(a.name)}`)}>{initials(a.name)}</span>
                       <div className="ps-row-copy">
                         <strong>{a.name}</strong>
-                        <span>{n ? `Seen ${n} ${n === 1 ? "time" : "times"}` : a.genre !== "Other" ? a.genre : "Artist"}</span>
+                        <span>{n ? `Seen ${n} ${n === 1 ? "time" : "times"}` : isNamedGenre(a.genre) ? a.genre : "Artist"}</span>
                       </div>
                     </Link>
                   );

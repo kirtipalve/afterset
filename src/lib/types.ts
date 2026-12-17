@@ -31,7 +31,16 @@ export type Genre =
   | "Indie / Alt"
   | "Hip-Hop & R&B"
   | "Soul & Funk"
-  | "Other";
+  /** A known genre outside the categories above. */
+  | "Other"
+  /** Not looked up yet, or no reliable genre information was found. */
+  | "Unknown";
+
+/** Genres that count in genre stats: not Other and not Unknown. */
+export const isNamedGenre = (g: Genre) => g !== "Other" && g !== "Unknown";
+
+/** Where an artist's genre came from. "none": looked up, nothing reliable found. */
+export type GenreSource = "user" | "musicbrainz" | "lastfm" | "none";
 
 export interface User {
   id: string;
@@ -53,6 +62,12 @@ export interface Artist {
   name: string;
   genre: Genre;
   subgenres?: string[];
+  /** The original tags the genre was chosen from (MusicBrainz or Last.fm), most relevant first. */
+  genreTags?: string[];
+  /** Unset for genres from before automatic lookup. "user" is never overwritten by a lookup. */
+  genreSource?: GenreSource;
+  /** When the genre was last looked up (ISO time). */
+  genreCheckedAt?: string;
   origin?: string;
   imageUrl?: string; // optional real photo; otherwise generated art
   /** Hue seed (0-360) for generated artwork, so each artist has its own look. */
