@@ -4,7 +4,7 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Approved
 
-**Milestone (December 17, 2026): Wrapped slides 1–5 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is still being developed/reviewed.
+**Milestone (December 17, 2026): Wrapped slides 1–5 and slide 7 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is still being developed/reviewed.
 
 ### 1. Wrapped year-selection card (Stats → Wrapped) — APPROVED
 
@@ -84,6 +84,13 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Remaining slides are automatically renumbered. **Top Genres becomes slide 6.**
 - Approval is a product decision; actual code removal/testing remains an implementation task.
 
+### Wrapped slide 7 — Where Music Took You — APPROVED / FINALIZED
+
+- **Keep the current implemented slide exactly as it is.** The user explicitly said the current design is perfect; do not replace it with the proposed airline route-map or travel-magazine concepts.
+- Content remains the selected year's documented live-music locations: city and country counts, places visited, and any existing reliably calculated travel highlight.
+- Preserve existing layout, styling, animation, responsive behavior, and export. Only revisit for genuine bugs or data accuracy.
+- Design sign-off only; this does not assert that all implementation testing has passed.
+
 ## Outstanding decisions
 
 ### Festival artist population and attended-set logging — PARKED
@@ -96,4 +103,4 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The Wrapped year-selection card and slides 1–5 are finalized as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The Wrapped year-selection card, slides 1–5, and slide 7 are finalized as **design decisions**; implementation and testing status are separate.
