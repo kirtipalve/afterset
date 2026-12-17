@@ -64,6 +64,16 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Subtle sequential photo fade-in; only real diary Fit Check uploads; preserve existing optional-slide eligibility and 9:16 export.
 - User explicitly chose black and white and moved to the next slide; final visual direction locked.
 
+### 6. Wrapped slide 5 — Your Top Artists — APPROVED V1 DIRECTION
+
+- Keep the existing typography-only **festival lineup poster** visual and sequential artist-name reveal.
+- Rank strictly by the **number of confirmed live artist performances attended** within the selected year. Do not rank by popularity or arbitrary insertion order.
+- Higher-frequency artists receive greater typographic prominence; **tied artists receive equal-sized, equally prominent typography**. Sort ties alphabetically for determinism.
+- If all artists were seen once, give all artists **equal billing**; do not fabricate a headliner.
+- **Overflow V1:** show at most 20 artist names, followed by `+ X MORE ARTISTS` for any omitted names. No pagination for V1. Show the true total unique-artist count; prevent clipping/truncation.
+- Festivals: only confirmed attended artist sets count, **never** every act on the advertised festival lineup. The implementation details for festival lineup autofill/attended-set logging remain parked.
+- Maintain 9:16 export readability and current navigation. **Scope: Slide 5 only.**
+
 ## Outstanding decisions
 
 ### Festival artist population and attended-set logging — PARKED
