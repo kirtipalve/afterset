@@ -4,7 +4,7 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Approved
 
-**Milestone (December 17, 2026): Wrapped slides 1–7 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is approved as a design; genre enrichment/implementation testing is tracked separately.
+**Milestone (December 17, 2026): Wrapped slides 1–8 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is approved as a design; genre enrichment/implementation testing is tracked separately.
 
 ### 1. Wrapped year-selection card (Stats → Wrapped) — APPROVED
 
@@ -106,6 +106,13 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - **Motion:** simple sequential rank reveal, from #5 toward #1, ending with the complete list.
 - **Implementation:** this slide was not originally present; create and integrate it with navigation, timing, and 9:16 export. Genre lookup/enrichment (MusicBrainz primary, Last.fm potential fallback) and reliable artist matching require engineering validation separately from design approval.
 - User expressly finalized Slide 6 on December 17, 2026. Avoid further aesthetic iteration for V1 unless genuine functional or data accuracy issues appear.
+
+### Wrapped slide 8 — Your Busiest Month — APPROVED / FINALIZED
+
+- User confirmed Slide 8 finalized for V1.
+- Preserve the current implemented design and behavior. No new design specifics were provided; do not infer or introduce redesign requirements.
+- The previous Festival Season / Wristbands Wrapped slide is deferred and is not this slide.
+- Revisit only for bugs or data accuracy.
 
 ## Outstanding decisions
 
