@@ -4,7 +4,7 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Approved
 
-**Milestone (December 17, 2026): Wrapped slides 1–5 and slide 7 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is still being developed/reviewed.
+**Milestone (December 17, 2026): Wrapped slides 1–7 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is approved as a design; genre enrichment/implementation testing is tracked separately.
 
 ### 1. Wrapped year-selection card (Stats → Wrapped) — APPROVED
 
@@ -98,6 +98,15 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Renumber following Wrapped slides automatically; **Busiest Month becomes slide 8**.
 - Revisit only if the user wants to add this slide in a future version.
 
+### Wrapped slide 6 — Your Top Genres — APPROVED / FINALIZED
+
+- **Visual design:** white-and-red Swiss/editorial ranked list; warm paper-white background (`#F8F7F3`), deep red typography (`#B3262E`), generous spacing and thin editorial divider lines. Entire slide is light, with no aura, photographic background or decorative graphics.
+- **Content:** `AFTERSET / {YEAR}`, `YOUR TOP GENRES`, and up to five genre names with ranks (`01`–`05`); no descriptions, percentages or artist lists.
+- **Ranking:** number of confirmed attended artist performances in the selected year, grouped by normalized primary genre; descending count, alphabetical ties. Show fewer than five when appropriate and never fabricate genres for missing metadata.
+- **Motion:** simple sequential rank reveal, from #5 toward #1, ending with the complete list.
+- **Implementation:** this slide was not originally present; create and integrate it with navigation, timing, and 9:16 export. Genre lookup/enrichment (MusicBrainz primary, Last.fm potential fallback) and reliable artist matching require engineering validation separately from design approval.
+- User expressly finalized Slide 6 on December 17, 2026. Avoid further aesthetic iteration for V1 unless genuine functional or data accuracy issues appear.
+
 ## Outstanding decisions
 
 ### Festival artist population and attended-set logging — PARKED
@@ -110,4 +119,4 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The Wrapped year-selection card, slides 1–5, and slide 7 are finalized as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The Wrapped year-selection card and slides 1–7 are finalized as **design decisions**; implementation and testing status are separate.
