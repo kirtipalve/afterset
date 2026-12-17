@@ -4,6 +4,8 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Approved
 
+**Milestone (December 17, 2026): Wrapped slides 1–5 are finalized for V1.** The Wrapped year-selection card is also approved. This is a design/product sign-off, not a claim that implementation is complete. Slide 6 — Top Genres — is still being developed/reviewed.
+
 ### 1. Wrapped year-selection card (Stats → Wrapped) — APPROVED
 
 - **Visual direction:** Plum Nocturne — classy, cinematic, fashion-editorial.
@@ -64,7 +66,7 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 - Subtle sequential photo fade-in; only real diary Fit Check uploads; preserve existing optional-slide eligibility and 9:16 export.
 - User explicitly chose black and white and moved to the next slide; final visual direction locked.
 
-### 6. Wrapped slide 5 — Your Top Artists — APPROVED V1 DIRECTION
+### 6. Wrapped slide 5 — Your Top Artists — APPROVED / FINALIZED
 
 - Keep the existing typography-only **festival lineup poster** visual and sequential artist-name reveal.
 - Rank strictly by the **number of confirmed live artist performances attended** within the selected year. Do not rank by popularity or arbitrary insertion order.
@@ -94,4 +96,4 @@ This is a decision log for the Wrapped design review. **Approved** means the des
 
 ## Process
 
-Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The five items above are approved as **design decisions**; implementation and testing status are separate.
+Review remaining slides one by one. Prioritise shipping a functional, accurate, visually good V1 rather than endless polish. The Wrapped year-selection card and slides 1–5 are finalized as **design decisions**; implementation and testing status are separate.
