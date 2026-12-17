@@ -32,7 +32,7 @@ export default function Privacy() {
         <li className={li}><strong className="text-ink">From Google sign-in:</strong> your name, email address and profile picture. Google never shares your password with Afterset.</li>
         <li className={li}><strong className="text-ink">Your profile:</strong> username, display name, bio, home city, pronouns and profile photo, if you add them.</li>
         <li className={li}>
-          <strong className="text-ink">What you log:</strong> shows (artist or festival, date, city, venue), ratings, reviews, favourite songs and moments, tags, ticket details, lists,
+          <strong className="text-ink">What you log:</strong> shows (artist or festival, date, city, venue), ratings, reviews, favourite songs and moments, tags, ticket details,
           artists you want to see, photos, and the names of people you went with.
         </li>
       </List>
@@ -41,10 +41,9 @@ export default function Privacy() {
       <h2 className={h2}>Who can see it</h2>
       <List>
         <li className={li}>
-          <strong className="text-ink">Your profile is public by default.</strong> Anyone with the link to your profile can see your diary, reviews, photos, public lists and stats.
+          <strong className="text-ink">Your profile is public by default.</strong> Anyone with the link to your profile can see your diary, reviews, photos and stats.
           Turn this off in Settings → Privacy, and only you will see them.
         </li>
-        <li className={li}>Lists you mark as private are only visible to you.</li>
         <li className={li}>Uploaded photos are stored at web addresses that anyone with the exact address can open, even when your profile is private.</li>
         <li className={li}>
           Show details you log (the show’s name, date, city, venue and artists) go into a shared catalogue that anyone can read. Your name, ratings and reviews are not part of it.
@@ -71,7 +70,7 @@ export default function Privacy() {
       <List>
         <li className={li}>Edit or delete any show, review, photo or list at any time.</li>
         <li className={li}>Download everything as CSV or JSON in Settings → Privacy → Your data.</li>
-        <li className={li}>Settings → Account → Delete account removes your diary, reviews, photos, lists and friends from Afterset.</li>
+        <li className={li}>Settings → Account → Delete account removes your diary, reviews, photos and friends from Afterset.</li>
         <li className={li}>
           To also remove your sign-in record, your username and the uploaded photo files, email <Mail /> from the address you sign in with. It will be done within 30 days.
         </li>

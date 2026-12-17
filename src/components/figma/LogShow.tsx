@@ -149,7 +149,7 @@ function ArtistField({ id, labelText, value, onText, onPick, lib, mode, required
             )}
           </li>
         ))}
-        {fromSpotify && <li role="presentation" className="px-3.5 pt-1 pb-1.5 text-[11px] text-muted">Artist suggestions from Spotify</li>}
+        {fromSpotify && <li role="presentation" className="px-3.5 pt-1 pb-1.5 text-[11px] text-muted">Artist suggestions and photos from Spotify</li>}
       </ul>
       <p id={status} className="text-[12px] text-muted empty:hidden" aria-live="polite">{notice}</p>
     </div>

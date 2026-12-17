@@ -35,7 +35,6 @@ function EntryView({ lib, e, owner, u }: { lib: Library; e: Entry; owner: boolea
   const sp = useSearchParams();
   const [editing, setEditing] = useState(owner && sp.get("edit") === "1");
   const [open, setOpen] = useState<string | null>(null);
-  const [listMenu, setListMenu] = useState(false);
   const going = e.attendance.status === "planned";
   const pinned = lib.favourites.includes(e.attendance.id);
   const sets = e.attendance.sets ?? {};
@@ -84,33 +83,6 @@ function EntryView({ lib, e, owner, u }: { lib: Library; e: Entry; owner: boolea
               <Btn icon="edit" onClick={() => setEditing(true)}>
                 Edit
               </Btn>
-            )}
-            {owner && !going && (
-              <div className="menu-wrap">
-                <Btn icon="list" onClick={() => setListMenu(!listMenu)}>
-                  Add to list
-                </Btn>
-                {listMenu && (
-                  <div className="menu" role="menu">
-                    {lib.lists.map((l) => (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        key={l.id}
-                        onClick={() => {
-                          store.addToList(l.id, e.attendance.id);
-                          setListMenu(false);
-                        }}
-                      >
-                        {l.title}
-                      </button>
-                    ))}
-                    <Link role="menuitem" href={`/${u}/list/new?add=${e.attendance.id}`}>
-                      + New list
-                    </Link>
-                  </div>
-                )}
-              </div>
             )}
             {owner && !going && (
               <Btn icon="pin" onClick={() => store.toggleFavourite(e.attendance.id)}>

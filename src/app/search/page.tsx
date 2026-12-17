@@ -12,7 +12,7 @@ import { useStore } from "@/lib/store";
 import { isNamedGenre, type Artist } from "@/lib/types";
 import { cn, initials } from "@/lib/util";
 
-const TABS = ["Shows", "Artists", "Venues", "Lists"] as const;
+const TABS = ["Shows", "Artists", "Venues"] as const;
 const RECENT = "afterset:recent-searches";
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -74,10 +74,9 @@ function Search() {
     const n = norm(term);
     const mine = new Map(entries.map((e) => [e.event.id, e]));
     const venues = n.length > 1 ? lib.venues.filter((v) => norm(`${v.name} ${v.city} ${v.country}`).includes(n)) : [];
-    const lists = n.length > 1 ? lib.lists.filter((l) => l.isPublic && norm(`${l.title} ${l.description ?? ""}`).includes(n)) : [];
-    return { events: events.map((e) => ({ ev: e, entry: mine.get(e.event.id) })), venues, lists };
+    return { events: events.map((e) => ({ ev: e, entry: mine.get(e.event.id) })), venues };
   }, [term, events, entries, lib]);
-  const counts = { Shows: results.events.length, Artists: artists.length, Venues: results.venues.length, Lists: results.lists.length };
+  const counts = { Shows: results.events.length, Artists: artists.length, Venues: results.venues.length };
   const count = counts[tab];
 
   if (!ready) return <Loading />;
@@ -180,18 +179,6 @@ function Search() {
                       <strong>{v.name}</strong>
                       <span>
                         Venue · {v.city}, {v.country}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              {tab === "Lists" &&
-                results.lists.map((l) => (
-                  <Link key={l.id} href={`/${u}/list/${l.slug}`} className="ps-show-row no-day">
-                    <Cover title={l.title} size="xs" />
-                    <div className="ps-row-copy">
-                      <strong>{l.title}</strong>
-                      <span>
-                        List · {l.items.length} shows{l.ranked ? " · Ranked" : ""}
                       </span>
                     </div>
                   </Link>

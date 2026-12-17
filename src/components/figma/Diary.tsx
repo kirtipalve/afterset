@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { getEntries, getPlanned } from "@/lib/selectors";
@@ -10,14 +9,14 @@ import { LogShowDialog } from "./LogShow";
 import { Dialog, Image, LogButton, ShowCard, dark, field, format, icon, isoDay, light, nameOf, orderDate, toolbar, type Show } from "./kit";
 
 type DiaryView = "grid" | "timeline" | "calendar";
-type DiaryTab = "All shows" | "Favourites" | "Lists" | "Want to see";
+type DiaryTab = "All shows" | "Favourites";
 /** The export's filters (year, city, artist, venue, rating), plus the app's existing type, tag and sort. */
 const FILTERS = ["year", "city", "artist", "venue", "rating", "type", "tag", "sort"] as const;
 type FilterKey = (typeof FILTERS)[number];
 type Filters = Record<FilterKey, string>;
-const tabs: DiaryTab[] = ["All shows", "Favourites", "Lists", "Want to see"];
+const tabs: DiaryTab[] = ["All shows", "Favourites"];
 /** `?tab=` values, so other pages can link straight to a Diary section. */
-const tabSlug: Record<DiaryTab, string> = { "All shows": "", Favourites: "favourites", Lists: "lists", "Want to see": "want-to-see" };
+const tabSlug: Record<DiaryTab, string> = { "All shows": "", Favourites: "favourites" };
 const views = ["grid", "timeline", "calendar"] as const;
 const filterLabel = (key: FilterKey, value: string) =>
   key === "rating" ? `${value} stars` : key === "type" ? EVENT_TYPE_LABEL[value as EventType] ?? value : key === "sort" ? "Sorted by rating" : value;
@@ -59,14 +58,12 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
   const path = usePathname();
   const sp = useSearchParams();
   const shows = useMemo(() => [...getEntries(lib), ...getPlanned(lib)].map((e) => toShow(lib, e, u)).sort((a, b) => orderDate(b, a)), [lib, u]);
-  const lists = useMemo(() => Object.fromEntries(lib.lists.map((l) => [l.title, l.items.map((x) => x.attendanceId)])), [lib.lists]);
   const viewParam = sp.get("view");
   const view: DiaryView = viewParam === "timeline" || viewParam === "calendar" ? viewParam : "grid";
   const filters = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ""])) as Filters;
   const tab: DiaryTab = tabs.find((t) => tabSlug[t] && tabSlug[t] === sp.get("tab")) ?? "All shows";
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
-  const [list, setList] = useState("");
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
   // View and filters live in the URL, so links such as ?tag=… from a show page keep working.
@@ -89,8 +86,6 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
   const q = query.trim().toLowerCase();
   const visible = shows.filter((show) => {
     if (tab === "Favourites" && !show.favourite) return false;
-    if (tab === "Want to see" && show.status !== "wishlist" && show.status !== "going") return false;
-    if (tab === "Lists" && list && !lists[list]?.includes(show.id)) return false;
     return [show.artist, show.city, show.venue, show.title, ...show.artists, ...show.tags].join(" ").toLowerCase().includes(q)
       && (!filters.city || show.city === filters.city) && (!filters.venue || show.venue === filters.venue)
       && (!filters.artist || show.artist === filters.artist || show.artists.includes(filters.artist)) && (!filters.year || show.date.startsWith(filters.year))
@@ -98,7 +93,7 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
       && (!filters.type || show.type === filters.type) && (!filters.tag || show.tags.includes(filters.tag));
   });
   const years = [...new Set(visible.map((show) => show.date.slice(0, 4)))].sort().reverse();
-  const chooseTab = (item: DiaryTab) => { setList(""); setParams({ tab: tabSlug[item], ...(view === "calendar" ? { view: "grid" } : {}) }); };
+  const chooseTab = (item: DiaryTab) => { setParams({ tab: tabSlug[item], ...(view === "calendar" ? { view: "grid" } : {}) }); };
   const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b));
   const filterOptions: Record<FilterKey, string[]> = {
     year: uniq(shows.map((show) => show.date.slice(0, 4))).reverse(),
@@ -136,15 +131,6 @@ export default function Diary({ lib, owner, u }: { lib: Library; owner: boolean;
       </div>
       {activeFilters.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
         {activeFilters.map((key) => <button key={key} type="button" className={dark} aria-label={`Remove ${key} filter: ${filters[key]}`} onClick={() => setFilters({ [key]: "" })}>{filterLabel(key, filters[key])} &nbsp;×</button>)}
-      </div>}
-      {tab === "Lists" && <div className="mt-4 flex flex-wrap gap-2">
-        {Object.keys(lists).map((item) => <button key={item} type="button" className={list === item ? light : dark} aria-pressed={list === item} onClick={() => setList(item === list ? "" : item)}>{item}</button>)}
-        {!Object.keys(lists).length && <p className="text-sm text-muted">Open a show to add it to a list.</p>}
-        <Link href={`/${u}/lists`} className="inline-flex min-h-11 items-center font-strong text-[12px] font-bold text-ice hover:underline">{owner ? "Manage lists ↗" : "All lists ↗"}</Link>
-      </div>}
-      {tab === "Want to see" && <div className="mt-4 flex flex-wrap items-center gap-x-6">
-        <p className="text-sm text-muted">Shows you’re going to.</p>
-        <Link href={`/${u}/want-to-see`} className="inline-flex min-h-11 items-center font-strong text-[12px] font-bold text-ice hover:underline">Artists you want to see ↗</Link>
       </div>}
       {view === "calendar" ? <Calendar month={month} setMonth={setMonth} shows={visible} open={open} /> : <div className="mt-5 space-y-9">
         {years.map((year) => {

@@ -15,13 +15,13 @@ export function Navigation({ reveal }: { reveal: boolean }) {
   const path = usePathname();
   const u = lib.user.username;
   const href: Record<NavItem, string> = { home: "/", diary: `/${u}/diary`, stats: `/${u}/stats`, settings: "/settings", profile: `/${u}` };
-  // Diary is the archive: lists, reviews, want-to-see and entries live under it.
+  // Diary is the archive: reviews, want-to-see and entries live under it.
   const current: NavItem | undefined =
     path === "/" ? "home"
     : path.startsWith("/settings") ? "settings"
     : path === `/${u}` ? "profile"
     : path.startsWith(`/${u}/stats`) ? "stats"
-    : ["diary", "lists", "list", "reviews", "want-to-see", "entry"].some((x) => path.startsWith(`/${u}/${x}`)) ? "diary"
+    : ["diary", "reviews", "want-to-see", "entry"].some((x) => path.startsWith(`/${u}/${x}`)) ? "diary"
     : undefined;
   return (
     <nav aria-label="Afterset" data-reveal-motion={reveal ? "34:1416" : undefined}

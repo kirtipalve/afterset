@@ -183,7 +183,7 @@ function Settings() {
               <h3>{PANEL_TITLE["Privacy"]}</h3>
             <Toggle
               title="Public profile"
-              hint="Anyone with the link can see your diary, lists and stats"
+              hint="Anyone with the link can see your diary and stats"
               checked={lib.user.isPublic !== false}
               onChange={(v) => {
                 store.updateProfile({ isPublic: v });
@@ -264,7 +264,7 @@ function Settings() {
             <div className="settings-block">
               <h3>{PANEL_TITLE["Delete account"]}</h3>
             <div className="danger-zone">
-              <p>This permanently deletes your diary, photos and lists{store.mode === "cloud" ? "" : " from this browser"}, and signs you out.</p>
+              <p>This permanently deletes your diary and photos{store.mode === "cloud" ? "" : " from this browser"}, and signs you out.</p>
               <button
                 type="button"
                 onClick={async () => {

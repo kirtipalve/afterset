@@ -245,10 +245,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || photoLookup.current) return;
     const MISS_KEY = "afterset:spotify-miss";
+    // Photos found before, kept in this browser too: an artist someone else added can't be updated
+    // in the shared catalogue, so without this it would be looked up again on every visit
+    const FOUND_KEY = "afterset:spotify-photos";
     const WEEK = 7 * 24 * 3600 * 1000;
     let misses: Record<string, number> = {};
+    let foundBefore: Record<string, { spotifyId: string; imageUrl: string }> = {};
     try { misses = JSON.parse(localStorage.getItem(MISS_KEY) ?? "{}"); } catch {}
-    const todo = libRef.current.artists.filter((a) => !a.imageUrl && !(Date.now() - (misses[a.name.toLowerCase()] ?? 0) < WEEK));
+    try { foundBefore = JSON.parse(localStorage.getItem(FOUND_KEY) ?? "{}"); } catch {}
+    const known = libRef.current.artists.filter((a) => !a.imageUrl && foundBefore[a.name.trim().toLowerCase()]);
+    if (known.length) {
+      mutate((l) => ({
+        ...l,
+        artists: l.artists.map((a) => {
+          const m = !a.imageUrl ? foundBefore[a.name.trim().toLowerCase()] : undefined;
+          return m ? { ...a, imageUrl: m.imageUrl, externalIds: { ...a.externalIds, spotify: a.externalIds?.spotify ?? m.spotifyId } } : a;
+        }),
+      }));
+    }
+    const todo = libRef.current.artists.filter((a) => !a.imageUrl && !foundBefore[a.name.trim().toLowerCase()] && !(Date.now() - (misses[a.name.toLowerCase()] ?? 0) < WEEK));
     if (!todo.length) return;
     photoLookup.current = true;
     let stop = false;
@@ -259,8 +274,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const body = res?.ok ? ((await res.json()) as { matches: Record<string, { spotifyId: string; imageUrl: string } | null>; configured: boolean; error?: string }) : null;
         if (!body?.configured) break;
         const found = Object.entries(body.matches).filter((e): e is [string, { spotifyId: string; imageUrl: string }] => !!e[1]);
-        for (const [name, m] of Object.entries(body.matches)) if (!m) misses[name.toLowerCase()] = Date.now();
-        try { localStorage.setItem(MISS_KEY, JSON.stringify(misses)); } catch {}
+        for (const [name, m] of Object.entries(body.matches)) {
+          if (m) foundBefore[name.trim().toLowerCase()] = m;
+          else misses[name.toLowerCase()] = Date.now();
+        }
+        try { localStorage.setItem(MISS_KEY, JSON.stringify(misses)); localStorage.setItem(FOUND_KEY, JSON.stringify(foundBefore)); } catch {}
         if (found.length && !stop) {
           const byName = new Map(found.map(([n, m]) => [n.toLowerCase(), m]));
           mutate((l) => ({

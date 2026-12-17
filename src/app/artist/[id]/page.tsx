@@ -44,6 +44,15 @@ export default function ArtistPage() {
         <div>
           <h1>{artist.name}</h1>
           <p>{[isNamedGenre(artist.genre) ? artist.genre : null, artist.origin].filter(Boolean).join(" · ") || "Artist"}</p>
+          {artist.imageUrl?.includes("scdn.co") && (
+            // Spotify's terms: credit artist images and link back to the artist on Spotify
+            <p style={{ marginTop: 6, fontSize: 11, color: "var(--hint)" }}>
+              Photo from{" "}
+              {artist.externalIds?.spotify ? (
+                <a href={`https://open.spotify.com/artist/${artist.externalIds.spotify}`} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 2 }}>Spotify</a>
+              ) : "Spotify"}
+            </p>
+          )}
           {signedIn && (
             <label className="genre-edit" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 11, color: "var(--secondary)" }}>
               Genre

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ProfilePage } from "@/components/Profile";
-import { Avatar, Btn, Cover, EntryCover, SectionTitle, StatStrip, Stars } from "@/components/ui";
+import { Avatar, Btn, EntryCover, SectionTitle, StatStrip, Stars } from "@/components/ui";
 import { getEntries, getEntry } from "@/lib/selectors";
 import { musicDna } from "@/lib/insights";
 import { computeStats } from "@/lib/stats";
@@ -21,7 +21,6 @@ export default function Profile() {
         const thisYear = entries.filter((e) => e.event.startDate.startsWith(String(year))).length;
         const top = lib.favourites.map((id) => getEntry(lib, id)).filter((e) => !!e);
         const reviews = entries.filter((e) => e.review?.body).slice(0, 3);
-        const lists = (owner ? lib.lists : lib.lists.filter((l) => l.isPublic)).slice(0, 3);
         return (
           <>
             <div className="profile-head">
@@ -135,31 +134,6 @@ export default function Profile() {
                     </div>
                   </Link>
                 ))}
-              </section>
-              <section className="ps-section">
-                <SectionTitle title="Lists" href={`/${u}/lists`} link="All lists" />
-                {lists.length === 0 && <p className="hint-line">No lists yet.</p>}
-                {lists.map((l) => {
-                  const items = l.items.map((i) => getEntry(lib, i.attendanceId)).filter((e) => !!e);
-                  return (
-                    <Link className="list-card" key={l.id} href={`/${u}/list/${l.slug}`}>
-                      <div>
-                        {items.slice(0, 4).map((e) => (
-                          <EntryCover key={e.attendance.id} entry={e} size="xs" />
-                        ))}
-                        {items.length === 0 && <Cover title={l.title} size="xs" />}
-                      </div>
-                      <span>
-                        <strong>{l.title}</strong>
-                        <small>
-                          {items.length} {items.length === 1 ? "show" : "shows"}
-                          {l.ranked ? " · Ranked" : ""}
-                          {!l.isPublic ? " · Private" : ""}
-                        </small>
-                      </span>
-                    </Link>
-                  );
-                })}
               </section>
             </div>
           </>
