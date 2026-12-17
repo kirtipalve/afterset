@@ -332,94 +332,216 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, cx: number, y: numb
 }
 
 export const LINEUP_MAX = 20;
-/** Artists seen the same number of times share a tier; level runs from 0 (seen most) to 1. */
-export interface LineupTier { count: number; artists: LineupArtist[]; level: number }
+/** Lineup type size at rel 1, as a share of the lineup's width (the slide and the poster use the same ratio). */
+export const LINEUP_BASE = 0.085;
+/** Gap between lineup columns, as a share of the width. */
+export const LINEUP_COL_GAP = 0.06;
+/** A lower tier is never more than this share of the tier above it, even after long names shrink a tier. */
+export const LINEUP_STEP = 0.88;
 
 /**
- * The lineup poster, shared with the slide: at most 20 names, grouped by how many shows you saw
- * them at. Equal counts get equal billing; when everyone was seen equally there's no headliner.
+ * One billing tier: everyone in it shares one type size and one layout.
+ * rel: size relative to the headline size (restrained: never below 0.5).
+ * cols: names per row (1 = stacked); rows are centred, so a short last row sits in the middle.
+ * caption: under the tier (seen-count billing); marks: a small ×N after names seen more than once (fan billing).
+ */
+export interface LineupTier { key: string; artists: LineupArtist[]; rel: number; cols: number; caption?: string; marks: boolean }
+
+const byName = (a: LineupArtist, b: LineupArtist) => a.artist.name.localeCompare(b.artist.name, undefined, { sensitivity: "base" }) || a.artist.id.localeCompare(b.artist.id);
+const colsFor = (n: number, rel: number) => (rel >= 0.95 ? (n <= 3 ? 1 : 2) : rel >= 0.65 ? Math.min(2, n) : n <= 2 ? n : n <= 4 ? 2 : 3);
+
+/**
+ * The lineup, shared by the slide and the poster: at most 20 names, billed like a festival.
+ * With Deezer fan counts the biggest artists headline, then a second tier, then everyone else;
+ * artists with no known count go to the bottom tier. Without any counts it bills by how many shows
+ * you saw each artist at, where equal counts get equal billing.
  */
 export function lineupTiers(w: YearlyWrappedData) {
-  const shown = w.lineup.slice(0, LINEUP_MAX);
-  const tiers: LineupTier[] = [];
-  for (const a of shown) {
-    const last = tiers[tiers.length - 1];
-    if (last && last.count === a.count) last.artists.push(a);
-    else tiers.push({ count: a.count, artists: [a], level: 0 });
+  const unique = w.lineup.length;
+  const known = (a: LineupArtist) => typeof a.fans === "number";
+  if (w.lineup.some(known)) {
+    const shown = [...w.lineup].sort((a, b) => (b.fans ?? -1) - (a.fans ?? -1) || b.count - a.count || byName(a, b)).slice(0, LINEUP_MAX);
+    const n = shown.length, k = shown.filter(known).length;
+    const heads = Math.max(1, Math.min(k, n >= 8 ? 3 : n >= 4 ? 2 : 1));
+    const rest = n - heads;
+    const seconds = Math.min(k - heads, rest <= 3 ? rest : n >= 12 ? 6 : Math.ceil(rest / 2));
+    const groups = [shown.slice(0, heads), shown.slice(heads, heads + seconds), shown.slice(heads + seconds)].filter((g) => g.length);
+    const rels = groups.length === 3 ? [1, 0.7, 0.52] : groups.length === 2 ? [1, 0.62] : [1];
+    const tiers: LineupTier[] = groups.map((g, i) => ({ key: `fans-${i}`, artists: g, rel: rels[i], cols: colsFor(g.length, rels[i]), marks: true }));
+    return { tiers, byFans: true, more: unique - n, unique };
   }
-  tiers.forEach((t, i) => (t.level = tiers.length === 1 ? 1 : i / (tiers.length - 1)));
-  return { tiers, equal: tiers.length === 1, more: w.lineup.length - shown.length, unique: w.lineup.length };
+  const shown = w.lineup.slice(0, LINEUP_MAX);
+  const groups: LineupArtist[][] = [];
+  for (const a of shown) {
+    const last = groups[groups.length - 1];
+    if (last && last[0].count === a.count) last.push(a);
+    else groups.push([a]);
+  }
+  if (groups.length === 1) {
+    // Everyone seen equally: one size for all, sized by how many names there are
+    const n = shown.length, rel = n <= 3 ? 0.8 : n <= 8 ? 0.62 : 0.5;
+    return { tiers: [{ key: "even", artists: shown, rel, cols: n <= 3 ? 1 : n <= 8 ? 2 : 3, marks: false }], byFans: false, more: unique - shown.length, unique };
+  }
+  const tiers: LineupTier[] = groups.map((g, i) => {
+    const rel = 1 - (0.5 * i) / (groups.length - 1);
+    return { key: `count-${g[0].count}`, artists: g, rel, cols: colsFor(g.length, rel), caption: g[0].count > 1 ? `${g[0].count} times` : undefined, marks: false };
+  });
+  return { tiers, byFans: false, more: unique - shown.length, unique };
 }
 
-/** Lineup type size at full scale: bigger for artists seen more; one size for everyone when all are equal. */
-export function lineupSize(t: LineupTier, equal: boolean, top: number, bottom: number, even: number) {
-  return equal ? even : Math.round(top - (top - bottom) * t.level);
+/**
+ * Columns and type size for one tier. fitAt(cols) gives the size the tier fits at with that many
+ * columns (its longest word within a column). Fewer columns are tried before small type: the first
+ * layout within 80% of the target size wins, else whichever gives the biggest type.
+ */
+export function lineupFit(target: number, maxCols: number, fitAt: (cols: number) => number) {
+  let best = { cols: maxCols, size: fitAt(maxCols) };
+  for (let c = maxCols; c >= 1; c--) {
+    const size = c === maxCols ? best.size : fitAt(c);
+    if (size >= target * 0.8) return { cols: c, size };
+    if (size > best.size) best = { cols: c, size };
+  }
+  return best;
 }
 
-export async function lineupPoster(w: YearlyWrappedData, username: string): Promise<Blob> {
+/** A name's words for the lineup; the ×N mark (when shown) stays glued to the last word. */
+export function lineupMark(t: LineupTier, a: LineupArtist) {
+  return t.marks && a.count > 1 ? `×${a.count}` : "";
+}
+
+export async function lineupPoster(w: YearlyWrappedData): Promise<Blob> {
   const { c, ctx, W, H, sans, display, kicker } = await setup("story");
   backdrop(ctx, W, H);
-  const { tiers, equal, more, unique } = lineupTiers(w);
+  const { tiers, more, unique } = lineupTiers(w);
   ctx.textAlign = "center";
   ctx.fillStyle = ICE;
   ctx.font = `400 26px ${kicker}`;
-  ctx.fillText(`@${username.toUpperCase()} PRESENTS`, W / 2, 170);
+  spaced(ctx, `AFTERSET / ${w.year}`, W / 2, 170, 6);
   ctx.fillStyle = INK;
-  ctx.font = `800 120px ${display}`;
-  ctx.fillText(`${w.year}`, W / 2, 330);
-  ctx.fillStyle = SOFT;
-  ctx.font = `700 30px ${sans}`;
-  ctx.fillText(w.repeats ? "THE ARTISTS YOU KEPT COMING BACK TO" : "YOUR LIVE LINEUP", W / 2, 400);
+  const heading = `YOUR ${w.year} LINEUP`;
+  ctx.font = `800 ${fit(ctx, heading, 800, display, 84, W - 200)}px ${display}`;
+  ctx.fillText(heading, W / 2, 290);
 
-  // Lay the tiers out at a scale that fits between the title and the footer; names wrap, never clip
-  const maxW = W - 160, top = 490, bottom = H - 250;
-  const fontOf = (t: LineupTier, size: number) => `${!equal && t.level === 0 ? 800 : 600} ${size}px ${display}`;
-  const caption = (t: LineupTier) => (!equal && t.count > 1 ? `${t.count} TIMES` : "");
-  const layout = (scale: number) => {
-    let h = 0;
+  const maxW = W - 160, X0 = 80, top = 400, bottom = H - 250;
+  const gap = maxW * LINEUP_COL_GAP, tierGap = 64;
+  const fontOf = (t: LineupTier, size: number) => `${t.rel >= 0.95 ? 800 : 700} ${size}px ${display}`;
+  const markFont = (size: number) => `800 ${Math.max(16, Math.round(size * 0.42))}px ${sans}`;
+  const markW = (mark: string, size: number) => {
+    if (!mark) return 0;
+    const f = ctx.font;
+    ctx.font = markFont(size);
+    const wd = ctx.measureText(mark).width + size * 0.12;
+    ctx.font = f;
+    return wd;
+  };
+  type Placed = { lines: string[]; mark: string };
+  const plan = (base: number) => {
+    let h = 0, prev = Infinity;
     const blocks = tiers.map((t) => {
-      let size = Math.round(lineupSize(t, equal, 112, 46, 58) * scale);
+      const target = Math.min(base * t.rel, prev * LINEUP_STEP);
+      const words = (a: LineupArtist) => a.artist.name.toUpperCase().split(/\s+/).filter(Boolean);
+      const colOf = (cols: number) => (maxW - gap * (cols - 1)) / cols;
+      // Shrink the whole tier until its longest single word (with any mark) fits a column: names break between words, never inside one
+      const fitAt = (cols: number) => {
+        let size = target;
+        for (let i = 0; i < 60; i++) {
+          ctx.font = fontOf(t, size);
+          const widest = Math.max(...t.artists.map((a) => {
+            const ws = words(a), mark = lineupMark(t, a);
+            return Math.max(...ws.map((wd, j) => ctx.measureText(wd).width + (j === ws.length - 1 ? markW(mark, size) : 0)));
+          }));
+          if (widest <= colOf(cols)) break;
+          size *= 0.95;
+        }
+        return size;
+      };
+      const chosen = lineupFit(target, t.cols, fitAt);
+      const size = chosen.size, cols = chosen.cols, colW = colOf(cols);
+      prev = size;
       ctx.font = fontOf(t, size);
-      // A single name wider than the page shrinks its whole tier, so ties stay equal
-      const widest = Math.max(...t.artists.map((a) => ctx.measureText(a.artist.name.toUpperCase()).width));
-      if (widest > maxW) {
-        size = Math.floor((size * maxW) / widest);
-        ctx.font = fontOf(t, size);
-      }
-      const lines: string[] = [];
-      let line = "";
-      for (const a of t.artists) {
-        const name = a.artist.name.toUpperCase();
-        const next = line ? `${line}  ·  ${name}` : name;
-        if (line && ctx.measureText(next).width > maxW) {
-          lines.push(line);
-          line = name;
-        } else line = next;
-      }
-      if (line) lines.push(line);
-      const lh = Math.round(size * 1.18), cap = caption(t) ? 52 : 0;
-      const bh = lines.length * lh + cap;
+      const space = ctx.measureText(" ").width;
+      const placed: Placed[] = t.artists.map((a) => {
+        const ws = words(a), mark = lineupMark(t, a);
+        const widths = ws.map((wd, j) => ctx.measureText(wd).width + (j === ws.length - 1 ? markW(mark, size) : 0));
+        const wrap = (limit: number) => {
+          const lines: string[] = [];
+          let line = "", lw = 0;
+          ws.forEach((wd, j) => {
+            if (line && lw + space + widths[j] > limit) {
+              lines.push(line);
+              line = wd;
+              lw = widths[j];
+            } else {
+              lw += (line ? space : 0) + widths[j];
+              line = line ? `${line} ${wd}` : wd;
+            }
+          });
+          if (line) lines.push(line);
+          return lines;
+        };
+        // Balanced like the slide's text-wrap: balance — the narrowest width that keeps the same number of lines
+        const lines = wrap(colW);
+        let lo = Math.max(...widths), hi = colW;
+        for (let i = 0; i < 12 && lines.length > 1; i++) {
+          const mid = (lo + hi) / 2;
+          if (wrap(mid).length === lines.length) hi = mid;
+          else lo = mid;
+        }
+        return { lines: lines.length > 1 ? wrap(hi) : lines, mark };
+      });
+      const lh = Math.round(size * 1.1), rowGap = Math.round(size * 0.32);
+      const rows: Placed[][] = [];
+      for (let i = 0; i < placed.length; i += cols) rows.push(placed.slice(i, i + cols));
+      const rowH = rows.map((r) => Math.max(...r.map((p) => p.lines.length)) * lh);
+      const cap = t.caption ? 48 : 0;
+      const bh = rowH.reduce((s2, x) => s2 + x, 0) + rowGap * (rows.length - 1) + cap;
       h += bh;
-      return { t, size, lines, lh, cap, bh };
+      return { t, size, colW, rows, rowH, lh, rowGap, cap, bh };
     });
-    h += (blocks.length - 1) * 34;
+    h += tierGap * (blocks.length - 1);
     return { blocks, h };
   };
-  let scale = 1, plan = layout(1);
-  while (plan.h > bottom - top && scale > 0.3) plan = layout((scale -= 0.04));
-  let y = top + Math.max(0, (bottom - top - plan.h) / 2);
-  for (const b of plan.blocks) {
-    ctx.fillStyle = b.t.level === 0 || equal ? INK : b.t.level < 0.6 ? INK : SOFT;
-    ctx.font = fontOf(b.t, b.size);
-    b.lines.forEach((l, i) => ctx.fillText(l, W / 2, y + b.size + i * b.lh));
-    y += b.lines.length * b.lh;
+  let base = maxW * LINEUP_BASE, laid = plan(base);
+  while (laid.h > bottom - top && base > 20) laid = plan((base *= 0.95));
+  let y = top + Math.max(0, (bottom - top - laid.h) / 2);
+  laid.blocks.forEach((b, bi) => {
+    const colour = b.t.rel >= 0.65 ? INK : SOFT;
+    b.rows.forEach((row, ri) => {
+      const rowW = row.length * b.colW + (row.length - 1) * gap;
+      row.forEach((p, ci) => {
+        const cx = X0 + (maxW - rowW) / 2 + ci * (b.colW + gap) + b.colW / 2;
+        p.lines.forEach((ln, li) => {
+          const base2 = y + b.size * 0.92 + li * b.lh;
+          ctx.font = fontOf(b.t, b.size);
+          const last = li === p.lines.length - 1 && !!p.mark;
+          const lw = ctx.measureText(ln).width + (last ? markW(p.mark, b.size) : 0);
+          ctx.textAlign = "left";
+          ctx.fillStyle = colour;
+          ctx.fillText(ln, cx - lw / 2, base2);
+          if (last) {
+            ctx.fillStyle = ICE;
+            ctx.font = markFont(b.size);
+            ctx.fillText(p.mark, cx - lw / 2 + lw - markW(p.mark, b.size) + b.size * 0.12, base2 - b.size * 0.4);
+          }
+        });
+      });
+      y += b.rowH[ri] + (ri < b.rows.length - 1 ? b.rowGap : 0);
+    });
+    ctx.textAlign = "center";
     if (b.cap) {
       ctx.fillStyle = ICE;
-      ctx.font = `800 26px ${sans}`;
-      spaced(ctx, caption(b.t), W / 2, y + 30, 4);
+      ctx.font = `800 24px ${sans}`;
+      spaced(ctx, b.t.caption!.toUpperCase(), W / 2, y + 34, 4);
+      y += b.cap;
     }
-    y += b.cap + 34;
-  }
+    if (bi < laid.blocks.length - 1) {
+      // A short hairline between tiers, at the same spacing every time
+      ctx.fillStyle = "rgba(184,238,239,.35)";
+      ctx.fillRect(W / 2 - 28, y + tierGap / 2, 56, 2);
+    }
+    y += tierGap;
+  });
+  ctx.textAlign = "center";
   ctx.fillStyle = SOFT;
   ctx.font = `800 26px ${sans}`;
   const foot = [more > 0 ? `+ ${more} MORE ${more === 1 ? "ARTIST" : "ARTISTS"}` : "", `${unique} ${unique === 1 ? "ARTIST" : "ARTISTS"} SEEN LIVE`].filter(Boolean).join("   ·   ");

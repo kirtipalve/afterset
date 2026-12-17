@@ -45,6 +45,8 @@ export interface LineupArtist {
   count: number;
   /** Shows up to the end of this year. */
   total: number;
+  /** Deezer fan count, for billing size: null when unknown, absent when not looked up. */
+  fans?: number | null;
 }
 
 export interface GenreSlice {
@@ -88,12 +90,19 @@ export interface YearlyWrappedData {
   places: { cities: CityFact[]; countries: Facts["countries"]; topCity: CityFact | null } | null;
   festivals: FestivalEdition[];
   months: { counts: number[]; max: number; busiest: number[]; label: string } | null;
-  night: { entry: Entry; rating?: number; liked: boolean; photo?: string } | null;
+  /** photo: your own upload (cover first), else the artist's photo for a single-artist show; photoFrom says which. */
+  night: { entry: Entry; rating?: number; liked: boolean; photo?: string; photoFrom?: "upload" | "artist" } | null;
   dna: Dna;
 }
 
 const brandOf = (name: string) => name.replace(/\s*(?:'|’)?(?:19|20)\d{2}\s*$/, "").trim() || name.trim();
 const listNames = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The lineup with fan counts filled in (by lower-case artist name). */
+export function withFans(w: YearlyWrappedData, fans: Map<string, number | null>): YearlyWrappedData {
+  if (!fans.size) return w;
+  return { ...w, lineup: w.lineup.map((a) => ({ ...a, fans: fans.get(a.artist.name.trim().toLowerCase()) })) };
+}
 
 /** Round-robin over shows, so every show gets a photo before any gets a second. Oldest first. */
 export function pickPhotos(entries: Entry[], take: (e: Entry) => Photo[], max: number, whole: (n: number) => number = (n) => n): { photos: WrappedPhoto[]; total: number; shows: number; nights: number } {
@@ -175,14 +184,19 @@ export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
   const rated = f.rated[0];
   const liked = entries.find((e) => e.attendance.liked);
   const nightEntry = rated ?? liked ?? null;
-  const night = nightEntry
-    ? {
-        entry: nightEntry,
-        rating: nightEntry.review?.rating,
-        liked: !!nightEntry.attendance.liked,
-        photo: (nightEntry.photos.find((p) => p.id === nightEntry.attendance.coverPhotoId && p.url) ?? nightEntry.photos.find((p) => p.url))?.url,
-      }
-    : null;
+  let night: YearlyWrappedData["night"] = null;
+  if (nightEntry) {
+    const upload = (nightEntry.photos.find((p) => p.id === nightEntry.attendance.coverPhotoId && p.url) ?? nightEntry.photos.find((p) => p.url))?.url;
+    // No upload: the artist's photo, but only for a single-artist show (a festival has no one face)
+    const artistPhoto = nightEntry.event.type !== "festival" && nightEntry.artists.length === 1 ? nightEntry.artists[0].imageUrl : undefined;
+    night = {
+      entry: nightEntry,
+      rating: nightEntry.review?.rating,
+      liked: !!nightEntry.attendance.liked,
+      photo: upload ?? artistPhoto,
+      photoFrom: upload ? "upload" : artistPhoto ? "artist" : undefined,
+    };
+  }
 
   return {
     year,

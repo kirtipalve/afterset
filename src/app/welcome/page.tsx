@@ -5,10 +5,9 @@ import { useState } from "react";
 import { RequireSignIn } from "@/components/Shell";
 import { Avatar, Btn, Field, Icon, Logo } from "@/components/ui";
 import { searchPlaces } from "@/lib/geo";
-import { getEntries } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
 import { useUsername } from "@/lib/useUsername";
-import { cn, fileToDataUrl } from "@/lib/util";
+import { fileToDataUrl } from "@/lib/util";
 
 
 export default function Welcome() {
@@ -20,21 +19,18 @@ export default function Welcome() {
 }
 
 function Steps() {
-  const { lib, updateProfile, startFresh } = useStore();
+  const { lib, updateProfile } = useStore();
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [username, setUsername] = useState(lib.user.username.startsWith("user_") ? "" : lib.user.username);
   const [name, setName] = useState(lib.user.displayName);
   const [city, setCity] = useState(lib.user.homeCity);
   const [avatar, setAvatar] = useState(lib.user.avatarUrl);
-  const [keep, setKeep] = useState(true);
-  const count = getEntries(lib).length;
 
   const { clean, error: usernameError } = useUsername(username, lib.user.username.startsWith("user_") ? "" : lib.user.username);
   const places = city.trim().length > 1 ? searchPlaces(city, 3) : [];
 
   const finish = () => {
-    if (!keep) startFresh();
     updateProfile({ username: clean, displayName: name.trim() || clean, homeCity: city.trim(), avatarUrl: avatar, onboarded: true });
     router.replace("/");
   };
@@ -50,10 +46,10 @@ function Steps() {
       <main className="onboarding-card">
         <div className="progress-head">
           <span>SET UP YOUR PROFILE</span>
-          <code>{step} OF 3</code>
+          <code>{step} OF 2</code>
         </div>
         <div className="progress">
-          <i style={{ width: `${step * 33.33}%` }} />
+          <i style={{ width: `${step * 50}%` }} />
         </div>
 
         {step === 1 && (
@@ -121,56 +117,15 @@ function Steps() {
                 ))}
               </div>
             )}
-            <Btn primary onClick={() => setStep(3)}>
-              Continue
-            </Btn>
-            <Btn onClick={() => setStep(3)}>Skip for now</Btn>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="step-content">
-            <div className="step-title">
-              <h1>Bring your history</h1>
-              <p>Start with what’s here, or start clean.</p>
-            </div>
-            {count > 0 && (
-              <button type="button" className={cn("import-card", keep && "active")} onClick={() => setKeep(true)}>
-                <div className="import-icon">
-                  <Icon name="book" size={18} />
-                </div>
-                <p>
-                  <strong>Keep the {count} shows in this browser</strong>
-                  <span>Everything already in your diary stays</span>
-                </p>
-                {keep && <Icon name="check" size={15} />}
-              </button>
-            )}
-            <button type="button" className={cn("import-card", (!keep || count === 0) && "active")} onClick={() => setKeep(false)}>
-              <div className="import-icon">
-                <Icon name="plus" size={18} />
-              </div>
-              <p>
-                <strong>Start fresh</strong>
-                <span>Add shows one by one</span>
-              </p>
-              {(!keep || count === 0) && <Icon name="check" size={15} />}
-            </button>
-            <div className="import-card disabled" aria-disabled="true">
-              <div className="import-icon">S</div>
-              <p>
-                <strong>Import from setlist.fm</strong>
-                <span>Your “attended” shows. Coming soon.</span>
-              </p>
-            </div>
             <Btn primary onClick={finish}>
               Finish setup
             </Btn>
+            <Btn onClick={finish}>Skip for now</Btn>
           </div>
         )}
 
         <div className="step-dots">
-          {[1, 2, 3].map((n) => (
+          {[1, 2].map((n) => (
             <button type="button" key={n} onClick={() => !usernameError && setStep(n)} className={n === step ? "active" : ""} aria-label={`Step ${n}`}>
               {n}
             </button>

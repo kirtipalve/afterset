@@ -79,6 +79,8 @@ interface StoreValue {
   signedIn: boolean;
   /** Google sign-in (or, with no Supabase, a local session). */
   signIn: () => Promise<void>;
+  /** Google's own sign-in button: hands its ID token straight to Supabase (no redirect through supabase.co). */
+  signInWithGoogleToken: (idToken: string, nonce: string) => Promise<void>;
   /** Open the sample diary, saved only in this browser. */
   tryDemo: () => void;
   /** Signed in to the sample diary rather than an account. */
@@ -160,9 +162,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             const remote = await cloud.load();
             if (remote) setLib(remote);
             else {
-              // First sign-in. Start from whatever is in this browser (Welcome asks whether to keep it),
+              // First sign-in: always an empty diary (never the sample or anything else in this browser),
               // with a placeholder username that can't clash, and Google's name and photo.
-              const base = local ?? emptyLibrary();
+              const base = emptyLibrary();
               const meta = (user.user_metadata ?? {}) as Record<string, string | undefined>;
               const mine: Library = {
                 ...base,
@@ -172,7 +174,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   username: `user_${user.id.replace(/-/g, "").slice(0, 10)}`,
                   displayName: meta.full_name ?? meta.name ?? (user.email ?? "").split("@")[0],
                   avatarUrl: meta.avatar_url ?? meta.picture ?? base.user.avatarUrl,
-                  bio: local ? base.user.bio : "",
+                  bio: "",
                   isPublic: true,
                   onboarded: false,
                   joinedAt: todayISO(),
@@ -540,6 +542,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // No Supabase project yet: sign in locally, the diary stays in this browser.
         window.localStorage.setItem(SESSION_KEY, "1");
         setSignedIn(true);
+      },
+      signInWithGoogleToken: async (idToken, nonce) => {
+        const sb = getSupabase();
+        if (!sb) throw new Error("Sign-in isn’t connected");
+        if (window.localStorage.getItem(SESSION_KEY) === "1") {
+          dirty.current = false;
+          window.localStorage.removeItem(SESSION_KEY);
+          LocalLibraryProvider.clear();
+        }
+        const { error } = await sb.auth.signInWithIdToken({ provider: "google", token: idToken, nonce });
+        if (error) throw error;
+        // Load the account the same way a redirect sign-in does
+        window.location.reload();
       },
       logExperience,
       updateReview: (attendanceId, patch) =>

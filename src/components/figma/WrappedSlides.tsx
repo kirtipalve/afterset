@@ -11,7 +11,7 @@ import { MONTHS_LONG, parseDate } from "@/lib/util";
 import type { YearlyWrappedData } from "@/lib/wrapped";
 import { WORLD_LAND } from "@/lib/worldLand";
 import { buildFingerprint, drawFingerprint, scoresFrom } from "@/lib/dnaArt";
-import { CROWD_GRADE, dnaLevel, crowdGrid, FITS_FILTER_ID, FITS_GRAIN, FITS_TONE_TABLE, fitsGrade, lineupSize, lineupTiers, photoExposure, summaryRows } from "@/lib/wrappedPosters";
+import { CROWD_GRADE, dnaLevel, crowdGrid, FITS_FILTER_ID, FITS_GRAIN, FITS_TONE_TABLE, fitsGrade, LINEUP_BASE, LINEUP_COL_GAP, LINEUP_STEP, lineupFit, lineupMark, lineupTiers, photoExposure, summaryRows } from "@/lib/wrappedPosters";
 
 export type Exportable = "crowd" | "fits" | "lineup" | "genres" | "dna";
 export interface SlideDef {
@@ -292,7 +292,8 @@ function FitHeight({ reserve, children }: { reserve: number; children: ReactNode
     const measure = () => {
       const natural = el.offsetHeight;
       const scale = Math.min(1, Math.max(0.3, (window.innerHeight - reserve) / Math.max(1, natural)));
-      setFit((f) => (Math.abs(f.scale - scale) < 0.005 && f.height ? f : { scale, height: natural * scale }));
+      const height = natural * scale;
+      setFit((f) => (Math.abs(f.scale - scale) < 0.005 && f.height && Math.abs(f.height - height) < 1 ? f : { scale, height }));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -310,42 +311,95 @@ function FitHeight({ reserve, children }: { reserve: number; children: ReactNode
   );
 }
 
-function Lineup({ w, reduced, username }: { w: YearlyWrappedData; username: string } & SlideProps) {
-  const { tiers, equal, more, unique } = lineupTiers(w);
-  // The lowest billing lands first and the top tier last, like a poster being read upwards
-  const order = [...tiers].reverse();
+/**
+ * The lineup slide. Tiers come from lineupTiers (shared with the poster). Each tier has one type size,
+ * shrunk until its longest word fits a column, so names wrap between words and never inside one;
+ * a lower tier never ends up bigger than the one above it.
+ */
+const colWidth = (cols: number) => `calc((100% - ${(cols - 1) * LINEUP_COL_GAP * 100}%) / ${cols})`;
+
+function Lineup({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
+  const { tiers, more, unique } = lineupTiers(w);
+  const box = useRef<HTMLDivElement>(null);
+  const [fitted, setFitted] = useState<{ size: number; cols: number }[] | null>(null);
+  const sig = tiers.map((t) => `${t.key}:${t.artists.map((a) => a.artist.id).join(",")}`).join("|");
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fitAll = () => {
+      const width = el.clientWidth;
+      if (!width) return;
+      const out: { size: number; cols: number }[] = [];
+      let prev = Infinity;
+      el.querySelectorAll<HTMLElement>("[data-tier]").forEach((tierEl, i) => {
+        const target = Math.min(width * LINEUP_BASE * tiers[i].rel, prev * LINEUP_STEP);
+        const names = [...tierEl.querySelectorAll<HTMLElement>("[data-name]")];
+        const fitAt = (cols: number) => {
+          for (const n of names) n.style.width = colWidth(cols);
+          let size = target;
+          tierEl.style.fontSize = `${size}px`;
+          for (let k = 0; k < 60 && names.some((n) => n.scrollWidth > n.clientWidth + 1); k++) {
+            size *= 0.95;
+            tierEl.style.fontSize = `${size}px`;
+          }
+          return size;
+        };
+        const best = lineupFit(target, tiers[i].cols, fitAt);
+        for (const n of names) n.style.width = colWidth(best.cols);
+        tierEl.style.fontSize = `${best.size}px`;
+        out.push(best);
+        prev = best.size;
+      });
+      setFitted((old) => (old && old.length === out.length && old.every((v, i) => Math.abs(v.size - out[i].size) < 0.5 && v.cols === out[i].cols) ? old : out));
+    };
+    fitAll();
+    const ro = new ResizeObserver(fitAll);
+    ro.observe(el);
+    void document.fonts?.ready.then(fitAll);
+    return () => ro.disconnect();
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The bottom tier lands first and the headliners last, like a poster read upwards
+  const starts = new Map<string, number>();
   let clock = 0.9;
-  const starts = new Map<number, number>();
-  for (const t of order) {
-    starts.set(t.count, clock);
-    clock += Math.min(t.artists.length, 10) * 0.07 + (t.level === 0 && !equal ? 0.5 : 0.35);
+  for (const t of [...tiers].reverse()) {
+    starts.set(t.key, clock);
+    clock += Math.min(t.artists.length, 10) * 0.07 + (t.rel >= 0.95 ? 0.5 : 0.35);
   }
   const footAt = clock + 0.2;
   return (
     <div className="relative flex flex-col items-center text-center">
-      <motion.p className={`${kicker} text-[10px] tracking-[.24em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>@{username} presents</motion.p>
-      <p className={`${display} mt-2 text-[clamp(14px,3.8vw,20px)] leading-snug`}><Words text={w.repeats ? "The artists you kept coming back to." : `Your ${w.year} lineup.`} reduced={reduced} delay={0.2} /></p>
-      <div className="mt-6 w-full">
-        <FitHeight reserve={300}>
-          <div className="flex flex-col items-center gap-4">
-            {tiers.map((t) => {
-              const top = !equal && t.level === 0;
-              const size = lineupSize(t, equal, 54, 17, 24);
-              const start = starts.get(t.count)!;
+      <motion.p className={`${kicker} text-[10px] tracking-[.28em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>Afterset / {w.year}</motion.p>
+      <h2 className={`${heavy} mt-2 text-[clamp(18px,5vw,30px)] leading-tight uppercase`}><Words text={`Your ${w.year} lineup`} reduced={reduced} delay={0.2} /></h2>
+      <div className="mt-7 w-full">
+        <FitHeight reserve={290}>
+          <div ref={box} className="flex w-full flex-col items-center">
+            {tiers.map((t, ti) => {
+              const head = t.rel >= 0.95;
+              const start = starts.get(t.key)!;
+              const colW = colWidth(fitted?.[ti]?.cols ?? t.cols);
               return (
-                <div key={t.count} className="w-full">
-                  <p className={`${top ? heavy : display} mx-auto max-w-[560px] leading-[1.12] [overflow-wrap:normal] break-words`} style={{ fontSize: size, color: equal || t.level < 0.6 ? undefined : SOFT }}>
-                    {t.artists.map((a, i) => (
-                      <motion.span key={a.artist.id} className="inline-block max-w-full"
-                        initial={hidden(reduced, top ? { opacity: 0, scale: 1.3 } : { opacity: 0, y: 10 })} animate={{ opacity: 1, scale: 1, y: 0 }}
-                        transition={at(reduced, start + Math.min(i, 10) * 0.07, { duration: top ? 0.9 : 0.45 })}>
-                        {a.artist.name}{i < t.artists.length - 1 && <span className="mx-[.4em] opacity-50">·</span>}
-                      </motion.span>
-                    ))}
-                  </p>
-                  {!equal && t.count > 1 && (
-                    <motion.span className="mt-1.5 block font-strong text-[12px] font-bold tracking-[.2em] text-[#b8eeef] uppercase" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, start + 0.3)}>
-                      {t.count} times
+                <div key={t.key} className="w-full">
+                  {ti > 0 && <span aria-hidden className="mx-auto my-[22px] block h-px w-7 bg-[#b8eeef]/35" />}
+                  <div data-tier className={`${head ? heavy : display} flex flex-wrap justify-center uppercase leading-[1.1]`}
+                    style={{ fontSize: fitted?.[ti]?.size ?? undefined, columnGap: `${LINEUP_COL_GAP * 100}%`, rowGap: ".32em", color: t.rel >= 0.65 ? undefined : SOFT, fontWeight: head ? 800 : 700 }}>
+                    {t.artists.map((a, i) => {
+                      const mark = lineupMark(t, a);
+                      const words = a.artist.name.split(/\s+/);
+                      return (
+                        <motion.span key={a.artist.id} data-name className="block min-w-0" style={{ width: colW, overflowWrap: "normal", wordBreak: "normal", hyphens: "none" }}
+                          initial={hidden(reduced, head ? { opacity: 0, scale: 1.15 } : { opacity: 0, y: 10 })} animate={{ opacity: 1, scale: 1, y: 0 }}
+                          transition={at(reduced, start + Math.min(i, 10) * 0.07, { duration: head ? 0.9 : 0.45 })}>
+                          {words.slice(0, -1).join(" ")}{words.length > 1 ? " " : ""}
+                          <span className="whitespace-nowrap">{words[words.length - 1]}{mark && <sup className="ms-[.12em] font-strong text-[max(10px,.42em)] font-bold tracking-normal text-[#b8eeef]">{mark}</sup>}</span>
+                        </motion.span>
+                      );
+                    })}
+                  </div>
+                  {t.caption && (
+                    <motion.span className="mt-2 block font-strong text-[11px] font-bold tracking-[.2em] text-[#b8eeef] uppercase" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, start + 0.3)}>
+                      {t.caption}
                     </motion.span>
                   )}
                 </div>
@@ -354,7 +408,7 @@ function Lineup({ w, reduced, username }: { w: YearlyWrappedData; username: stri
           </div>
         </FitHeight>
       </div>
-      <motion.p className="mt-6 font-strong text-[11px] font-bold tracking-[.22em] uppercase" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, footAt)}>
+      <motion.p className="mt-7 font-strong text-[11px] font-bold tracking-[.22em] uppercase" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, footAt)}>
         {more > 0 && <>+ {more} more {more === 1 ? "artist" : "artists"}<span className="mx-3 opacity-50">·</span></>}
         {unique} {unique === 1 ? "artist" : "artists"} seen live
       </motion.p>
@@ -554,6 +608,7 @@ function Night({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
           <motion.div aria-hidden="true" className="size-full" style={{ background: "radial-gradient(60% 80% at 50% 0%, #b8eeefaa 0%, transparent 60%), radial-gradient(40% 60% at 20% 10%, #4a72d099 0%, transparent 70%), radial-gradient(40% 60% at 80% 10%, #c4568c88 0%, transparent 70%), #05080c" }}
             initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 1, { duration: 2 })} />
         )}
+        {x.photoFrom === "artist" && <span className="absolute right-2 bottom-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/80">Photo from Spotify</span>}
       </div>
       <motion.h2 className={`${heavy} mt-5 text-[clamp(26px,7.5vw,52px)] leading-[1.05]`} initial={hidden(reduced, { opacity: 0, clipPath: "inset(0 100% 0 0)", x: -24 })} animate={{ opacity: 1, clipPath: "inset(0 0% 0 0)", x: 0 }} transition={at(reduced, 2.6, { duration: 0.9 })}>{name}</motion.h2>
       <motion.p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 3.4)}>
@@ -688,7 +743,7 @@ export function buildSlides(w: YearlyWrappedData, username: string, summaryActio
   s.push({ key: "total", label: `${w.shows} shows`, ...DARK, glow: ["#356bb8", "#26878a"], ms: 7000, render: (p) => <Total w={w} {...p} /> });
   if (w.crowd) s.push({ key: "crowd", label: `${w.year}, in the crowd`, ...DARK, bg: "#0b1118", glow: ["#c4568c", "#356bb8"], ms: sheetTiming(w.crowd.photos.length, "crowd").total * 1000, exportAs: "crowd", render: (p) => <Crowd w={w} {...p} /> });
   if (w.fits) s.push({ key: "fits", label: `Your ${w.year} in fits`, bg: "#ffffff", ink: "#111111", glow: ["#ffffff", "#ffffff"], ms: sheetTiming(w.fits.photos.length, "fits").total * 1000, exportAs: "fits", render: (p) => <Fits w={w} {...p} /> });
-  if (w.lineup.length) s.push({ key: "lineup", label: w.repeats ? "The artists you kept coming back to" : `Your ${w.year} lineup`, ...DARK, glow: ["#c4568c", "#26878a"], ms: 8500, exportAs: "lineup", render: (p) => <Lineup w={w} username={username} {...p} /> });
+  if (w.lineup.length) s.push({ key: "lineup", label: `Your ${w.year} lineup`, ...DARK, glow: ["#c4568c", "#26878a"], ms: 8500, exportAs: "lineup", render: (p) => <Lineup w={w} {...p} /> });
   if (w.topGenres) s.push({ key: "genres", label: "Your top genres", bg: PAPER, ink: EDITORIAL_RED, glow: [PAPER, PAPER], ms: 4000 + w.topGenres.length * 450, exportAs: "genres", render: (p) => <TopGenres w={w} {...p} /> });
   if (w.places) {
     const t = placesTiming(w.places.cities.filter((c) => c.lat || c.lng).length, w.places.cities.length);

@@ -7,7 +7,8 @@ import type { Scope } from "@/lib/insights";
 import { shareOrDownload } from "@/lib/shareCard";
 import { useStore } from "@/lib/store";
 import type { Library } from "@/lib/types";
-import { yearlyWrapped, type YearlyWrappedData } from "@/lib/wrapped";
+import { useArtistFans } from "@/lib/fans";
+import { withFans, yearlyWrapped, type YearlyWrappedData } from "@/lib/wrapped";
 import { crowdPoster, dnaPoster, fitsPoster, genrePoster, lineupPoster, summaryPoster, type PosterFormat } from "@/lib/wrappedPosters";
 import { light } from "./kit";
 import { Kicker, LOOKS, Motif, lookStyle, rise, type Look } from "./StatsKit";
@@ -118,7 +119,10 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
   const bar = useRef<HTMLSpanElement>(null);
   const elapsed = useRef(0);
   const reduced = usePrefersReducedMotion();
-  const w = useMemo(() => yearlyWrapped(lib, year), [lib, year]);
+  const base = useMemo(() => yearlyWrapped(lib, year), [lib, year]);
+  // Deezer fan counts decide lineup billing (biggest artists headline); without them it bills by shows seen
+  const fans = useArtistFans(base.lineup.map((a) => a.artist.name));
+  const w = useMemo(() => withFans(base, fans), [base, fans]);
   const [index, setIndex] = useState(0);
   const [run, setRun] = useState(0);
   const nightAura = usePhotoAura(w.night?.photo);
@@ -280,7 +284,7 @@ function makePoster(kind: Exportable | `summary-${PosterFormat}`, w: YearlyWrapp
   switch (kind) {
     case "crowd": return crowdPoster(w);
     case "fits": return fitsPoster(w);
-    case "lineup": return lineupPoster(w, u);
+    case "lineup": return lineupPoster(w);
     case "genres": return genrePoster(w);
     case "dna": return dnaPoster(w);
     case "summary-story": return summaryPoster(w, u, "story");
