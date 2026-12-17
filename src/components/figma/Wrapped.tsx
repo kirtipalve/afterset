@@ -11,12 +11,40 @@ import { yearlyWrapped, type YearlyWrappedData } from "@/lib/wrapped";
 import { crowdPoster, dnaPoster, fitsPoster, genrePoster, lineupPoster, summaryPoster, type PosterFormat } from "@/lib/wrappedPosters";
 import { light } from "./kit";
 import { Kicker, LOOKS, Motif, lookStyle, rise, type Look } from "./StatsKit";
+import { AURA, DEFAULT_AURA, WrappedAuraBackground, usePhotoAura } from "./WrappedAura";
 import { buildSlides, type Exportable } from "./WrappedSlides";
+import { wrappedFontVars } from "./wrappedFonts";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
 const display = "font-heavy font-extrabold tracking-[-.05em]";
 const COVER_LOOKS: Look[] = [LOOKS.blue, LOOKS.blush, LOOKS.lime, LOOKS.peach, LOOKS.sky, LOOKS.butter, LOOKS.ice];
+
+/**
+ * Plum Nocturne: the newest year's cover. Ink navy-black under a dark plum gradient, slow
+ * mauve light, very light grain and soft ivory type. The other years keep their colourways.
+ */
+const NOCTURNE: Look = { bg: "linear-gradient(158deg,#282032 0%,#10121B 58%,#171320 100%)", ink: "#F4E9DF", soft: "#cfc1b8", line: "#F4E9DF26" };
+const NOCTURNE_CSS = `
+@keyframes nocturne-a { from { transform: translate3d(0,0,0) scale(1) } to { transform: translate3d(14%,10%,0) scale(1.18) } }
+@keyframes nocturne-b { from { transform: translate3d(0,0,0) scale(1.1) } to { transform: translate3d(-12%,-8%,0) scale(.94) } }
+@media (prefers-reduced-motion: reduce) { .nocturne-light { animation: none !important } }`;
+const GRAIN_BG = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")";
+
+function NocturneLight() {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+      <style>{NOCTURNE_CSS}</style>
+      <span className="nocturne-light absolute -top-[30%] -left-[20%] h-[90%] w-[80%] rounded-full blur-[60px]"
+        style={{ background: "radial-gradient(closest-side,#50304Fcc,#50304F00)", animation: "nocturne-a 19s ease-in-out infinite alternate" }} />
+      <span className="nocturne-light absolute -right-[25%] -bottom-[35%] h-[95%] w-[85%] rounded-full blur-[70px]"
+        style={{ background: "radial-gradient(closest-side,#84647D66,#84647D00)", animation: "nocturne-b 23s ease-in-out infinite alternate" }} />
+      {/* Soft diffused edges, then the faintest grain */}
+      <span className="absolute inset-0" style={{ background: "radial-gradient(120% 100% at 50% 40%, transparent 55%, #10121Bcc 100%)" }} />
+      <span className="absolute inset-0 opacity-[.05] mix-blend-overlay" style={{ backgroundImage: GRAIN_BG }} />
+    </span>
+  );
+}
 
 /** Wrapped: one cover per year with attended shows. Opening one plays the full-screen recap (?play=YEAR). */
 export default function Wrapped({ lib, u, years, scope }: { lib: Library; u: string; years: number[]; scope: Scope }) {
@@ -39,18 +67,24 @@ export default function Wrapped({ lib, u, years, scope }: { lib: Library; u: str
       <p className="-mt-2 mb-5 text-[13px] text-muted">Your year in live music, as a story. Pick a year to watch it, or rewatch an earlier one.</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
         {covers.map((w, i) => {
-          const look = COVER_LOOKS[(years.length - 1 - years.indexOf(w.year)) % COVER_LOOKS.length];
+          const nocturne = w.year === Math.max(...years);
+          const look = nocturne ? NOCTURNE : COVER_LOOKS[(years.length - 1 - years.indexOf(w.year)) % COVER_LOOKS.length];
           const dna = w.dna.ready ? w.dna.archetype : null;
           return (
             <button key={w.year} type="button" onClick={() => open(w.year)} aria-label={`Start your ${w.year} Wrapped`}
               className={`group relative isolate flex cursor-pointer flex-col overflow-hidden rounded-[14px] p-6 text-left transition-transform duration-200 hover:-translate-y-1 ${i === 0 ? "min-h-[320px] sm:col-span-2 lg:row-span-2 lg:min-h-[420px]" : "min-h-[200px]"}`}
               style={{ ...lookStyle(look), ...rise(i) }}>
-              {dna && <Motif kind={dna.key} className={`pointer-events-none absolute -right-10 -bottom-10 opacity-40 transition-transform duration-500 group-hover:scale-105 ${i === 0 ? "size-[300px]" : "size-[170px]"}`} />}
+              {nocturne && <NocturneLight />}
+              {dna && (
+                <span className={nocturne ? "text-[#84647D]" : undefined}>
+                  <Motif kind={dna.key} className={`pointer-events-none absolute -right-10 -bottom-10 transition-transform duration-500 group-hover:scale-105 ${nocturne ? "opacity-[.22]" : "opacity-40"} ${i === 0 ? "size-[300px]" : "size-[170px]"}`} />
+                </span>
+              )}
               <Kicker>Afterset Wrapped</Kicker>
               <strong className={`${display} mt-2 leading-[.85] ${i === 0 ? "text-[clamp(88px,18vw,168px)]" : "text-[72px]"}`}>{w.year}</strong>
               <span className="relative mt-auto pt-6 font-strong text-[14px] font-bold">{plural(w.shows, "show")} · {plural(w.facts.artists.length, "artist")}{dna ? ` · ${dna.name}` : ""}</span>
               <span className="relative mt-3 inline-flex items-center gap-2 font-strong text-[13px] font-bold">
-                <span aria-hidden="true" className="grid size-9 place-items-center rounded-full" style={{ background: look.ink, color: typeof look.bg === "string" && look.bg.startsWith("#") ? look.bg : "#101924" }}>▶</span>
+                <span aria-hidden="true" className="grid size-9 place-items-center rounded-full" style={{ background: look.ink, color: nocturne ? "#10121B" : typeof look.bg === "string" && look.bg.startsWith("#") ? look.bg : "#101924" }}>▶</span>
                 {i === 0 ? "Start Wrapped" : "Rewatch"}
               </span>
             </button>
@@ -87,6 +121,7 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
   const w = useMemo(() => yearlyWrapped(lib, year), [lib, year]);
   const [index, setIndex] = useState(0);
   const [run, setRun] = useState(0);
+  const nightAura = usePhotoAura(w.night?.photo);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -195,19 +230,15 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
   const light_ = slide.ink !== "#f0f5f4";
+  const aura = slide.key === "night" && nightAura ? { ...AURA.night, colors: nightAura } : (AURA[slide.key] ?? DEFAULT_AURA);
   const ctrl = `grid size-11 cursor-pointer place-items-center rounded-full text-[18px] transition-colors ${light_ ? "hover:bg-[#1019241a]" : "hover:bg-[#ffffff26]"}`;
 
   return (
     <MotionConfig reducedMotion="user">
       <dialog ref={ref} tabIndex={-1} aria-label={`Your ${w.year} Wrapped`} onCancel={(e) => { e.preventDefault(); close(); }}
-        className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden p-0 outline-none backdrop:bg-night" style={{ background: slide.bg, color: slide.ink, transition: "background .6s ease, color .6s ease" }}>
-        {/* Ambient stage light, tinted per slide */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <motion.div className="absolute -top-[20%] -left-[20%] size-[70vmax] rounded-full blur-[90px]" animate={{ backgroundColor: slide.glow[0], opacity: light_ ? 0.18 : slide.key === "open" ? 0.28 : 0.34 }} transition={{ duration: 1.2 }}
-            style={{ animation: reduced ? undefined : "stats-breathe 9s ease-in-out infinite" }} />
-          <motion.div className="absolute -right-[25%] -bottom-[25%] size-[65vmax] rounded-full blur-[100px]" animate={{ backgroundColor: slide.glow[1], opacity: light_ ? 0.14 : 0.26 }} transition={{ duration: 1.2 }}
-            style={{ animation: reduced ? undefined : "stats-breathe 11s ease-in-out infinite reverse" }} />
-        </div>
+        className={`${wrappedFontVars} fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden p-0 outline-none backdrop:bg-night`} style={{ background: aura.base, color: slide.ink, transition: reduced ? undefined : "background 1.6s ease, color .6s ease" }}>
+        {/* The aura: mounted once, so its drift carries on across slides; only its palette changes */}
+        <WrappedAuraBackground theme={aura} reduced={reduced} pulseKey={`${run}-${slide.key}`} />
         {/* Tap zones: the left third goes back, the rest goes forward. Controls sit above them. */}
         <button type="button" aria-label="Previous slide" tabIndex={-1} disabled={index === 0} onClick={() => go(-1)} className="absolute top-24 bottom-24 left-0 z-0 w-1/3 cursor-pointer disabled:cursor-default" />
         <button type="button" aria-label="Next slide" tabIndex={-1} disabled={index === last} onClick={() => go(1)} className="absolute top-24 right-0 bottom-24 z-0 w-2/3 cursor-pointer disabled:cursor-default" />
@@ -226,7 +257,7 @@ function Player({ lib, u, year, close }: { lib: Library; u: string; year: number
               <button type="button" className={ctrl} onClick={close} aria-label="Close Wrapped">×</button>
             </div>
           </div>
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait">
             <motion.section key={`${run}-${slide.key}`} aria-roledescription="slide" aria-label={`${index + 1} of ${slides.length}: ${slide.label}`} aria-live="polite"
               className="relative z-10 flex min-h-0 flex-1 flex-col justify-center py-5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_label]:pointer-events-auto"
               initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}

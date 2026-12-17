@@ -59,7 +59,7 @@ w = yearlyWrapped(diary([
   { id: "c", date: "2026-05-01", artists: ["C"] },
 ]), 2026);
 ok(w.crowd?.total === 31 && w.crowd.shows === 2, "31 uploaded show photos across 2 shows (seeded art left out)");
-ok(w.crowd?.photos.length === 24, "contact sheet capped at 24");
+ok(w.crowd?.photos.length === 12, "contact sheet capped at 12 (a whole grid)");
 ok(w.crowd?.photos.some((p) => p.attendanceId === "a-b") ?? false, "the show with one photo still gets its frame");
 ok(!w.crowd?.photos.some((p) => p.id.startsWith("fit-")), "no fit photos on the crowd sheet");
 ok(w.fits?.photos.length === 3 && w.fits.shows === 2, "3 fit photos from 2 shows: fits slide on");

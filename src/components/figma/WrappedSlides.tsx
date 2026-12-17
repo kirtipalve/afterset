@@ -6,10 +6,11 @@
  * With reduced motion, every slide shows its settled state at once.
  */
 import { animate, motion, type Transition } from "framer-motion";
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { MONTHS_LONG, parseDate } from "@/lib/util";
 import type { YearlyWrappedData } from "@/lib/wrapped";
-import { axisPoint, constellation, lineupTiers, seeded, sheetGrid, summaryRows } from "@/lib/wrappedPosters";
+import { buildFingerprint, drawFingerprint, scoresFrom } from "@/lib/dnaArt";
+import { axisPoint, constellation, CROWD_GRADE, crowdGrid, lineupTiers, seeded, summaryRows } from "@/lib/wrappedPosters";
 
 export type Exportable = "crowd" | "fits" | "lineup" | "genres" | "dna";
 export interface SlideDef {
@@ -34,7 +35,15 @@ export interface SlideProps {
 const NIGHT = "#101924";
 const ICE = "#b8eeef";
 const SOFT = "#b7c8d2";
-const display = "font-heavy font-extrabold tracking-[-.05em] [word-spacing:.12em] uppercase";
+/** Display: Unbounded, wide and geometric; semi-bold for headlines. Long names wrap rather than clip. */
+const face = "[font-family:var(--font-wrapped-display)] uppercase [overflow-wrap:anywhere] text-balance";
+const display = `${face} font-semibold tracking-[-.005em]`;
+/** Small kickers above a slide: Michroma, wide and mechanical, spaced out. */
+const kicker = "[font-family:var(--font-wrapped-kicker)] font-normal uppercase";
+/** The big reveals (numbers, years, names): the same face at its heaviest. */
+const heavy = `${face} font-extrabold tracking-[-.02em]`;
+/** Photo memories only (contact sheet, lookbook): Instrument Serif, with its real italic. */
+const editorial = "[font-family:var(--font-wrapped-serif)] font-normal tracking-[-.012em]";
 const ease = [0.2, 0.7, 0.2, 1] as const;
 const n = (x: number) => x.toLocaleString("en-GB");
 const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
@@ -43,16 +52,47 @@ const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 
 const at = (reduced: boolean, delay: number, t: Transition = {}): Transition => (reduced ? { duration: 0 } : { duration: 0.7, ease, ...t, delay });
 const hidden = (reduced: boolean, from: Record<string, number | string>) => (reduced ? false : from);
 
-/** Words that rise in one after another. */
-function Words({ text, reduced, delay = 0, step = 0.09, className = "", style }: { text: string; reduced: boolean; delay?: number; step?: number; className?: string; style?: CSSProperties }) {
+/**
+ * Words that come in one after another. "rise" lifts them (the serif memories); "tech" wipes each
+ * word in from the left while its tracking closes up (the wide display lines).
+ */
+function Words({ text, reduced, delay = 0, step = 0.09, className = "", style, variant = "tech" }: { text: string; reduced: boolean; delay?: number; step?: number; className?: string; style?: CSSProperties; variant?: "tech" | "rise" }) {
+  const from: Record<string, string | number> = variant === "rise" ? { y: "105%", opacity: 0 } : { clipPath: "inset(0 100% 0 0)", x: "-0.3em", opacity: 0 };
+  const to = variant === "rise" ? { y: 0, opacity: 1 } : { clipPath: "inset(0 0% 0 0)", x: 0, opacity: 1 };
   return (
     <span className={className} style={style} aria-label={text}>
       {text.split(" ").map((word, i, all) => (
-        <span key={i} aria-hidden="true" className="inline-block overflow-hidden pb-[.08em] align-bottom" style={{ marginRight: i < all.length - 1 ? "0.26em" : undefined }}>
-          <motion.span className="inline-block" initial={hidden(reduced, { y: "105%", opacity: 0 })} animate={{ y: 0, opacity: 1 }} transition={at(reduced, delay + i * step, { duration: 0.6 })}>
+        <span key={i} aria-hidden="true" className="inline-block overflow-hidden pb-[.08em] align-bottom" style={{ marginRight: i < all.length - 1 ? "0.3em" : undefined }}>
+          <motion.span className="inline-block" initial={hidden(reduced, from)} animate={to} transition={at(reduced, delay + i * step, { duration: variant === "rise" ? 0.6 : 0.75 })}>
             {word}
           </motion.span>
         </span>
+      ))}
+    </span>
+  );
+}
+
+/** A thin band of light that sweeps once across a display line, like a scanner. Purely decorative. */
+function Scan({ reduced, delay }: { reduced: boolean; delay: number }) {
+  if (reduced) return null;
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <motion.span className="absolute inset-y-0 left-0 w-[22%] bg-[linear-gradient(90deg,transparent,#b8eeef40,transparent)] mix-blend-screen"
+        initial={{ x: "-120%", opacity: 0 }} animate={{ x: "560%", opacity: [0, 1, 1, 0] }} transition={{ duration: 1.1, delay, ease: [0.4, 0, 0.2, 1], times: [0, 0.15, 0.8, 1] }} />
+    </span>
+  );
+}
+
+/** Characters that start spread out and draw together. Transforms only, on one line that never wraps. */
+function Converge({ text, reduced, delay, duration = 1.6, spread = 0.4 }: { text: string; reduced: boolean; delay: number; duration?: number; spread?: number }) {
+  const chars = [...text];
+  const mid = (chars.length - 1) / 2;
+  return (
+    <span className="inline-block whitespace-nowrap" aria-label={text}>
+      {chars.map((ch, i) => (
+        <motion.span key={i} aria-hidden="true" className="inline-block" initial={hidden(reduced, { x: `${(i - mid) * spread}em`, opacity: 0 })} animate={{ x: 0, opacity: 1 }} transition={at(reduced, delay + Math.abs(i - mid) * 0.05, { duration })}>
+          {ch}
+        </motion.span>
       ))}
     </span>
   );
@@ -80,13 +120,14 @@ function Count({ to, reduced, delay = 0, duration = 1.3 }: { to: number; reduced
 function Opening({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   return (
     <div className="relative flex flex-col items-center text-center">
-      <motion.p className="font-strong text-[12px] font-bold tracking-[.32em] text-[#b8eeef] uppercase" initial={hidden(reduced, { opacity: 0, letterSpacing: "0.8em" })} animate={{ opacity: 1, letterSpacing: "0.32em" }} transition={at(reduced, 0.5, { duration: 1.2 })}>
+      <motion.p className={`${kicker} text-[12px] tracking-[.32em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0, letterSpacing: "0.8em" })} animate={{ opacity: 1, letterSpacing: "0.32em" }} transition={at(reduced, 0.5, { duration: 1.2 })}>
         Your
       </motion.p>
-      <motion.h2 className={`${display} mt-2 text-[clamp(120px,36vw,250px)] leading-[.8]`} initial={hidden(reduced, { scale: 0.35, opacity: 0, filter: "blur(10px)" })} animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }} transition={at(reduced, 0.9, { duration: 1.6 })}>
-        {w.year}
+      <motion.h2 className={`${heavy} relative mt-3 whitespace-nowrap text-[clamp(60px,17vw,132px)] leading-[1]`} initial={hidden(reduced, { scale: 0.9 })} animate={{ scale: 1 }} transition={at(reduced, 0.9, { duration: 1.8 })}>
+        <Converge text={String(w.year)} reduced={reduced} delay={0.9} />
+        <Scan reduced={reduced} delay={2.6} />
       </motion.h2>
-      <p className="mt-4 font-heavy text-[clamp(24px,6.5vw,38px)] leading-tight font-extrabold tracking-[-.03em] uppercase">
+      <p className={`${display} mt-4 text-[clamp(16px,4.4vw,24px)] leading-tight`}>
         <Words text="in live music" reduced={reduced} delay={2} />
       </p>
       <motion.p className="mt-6 max-w-[380px] text-[15px] leading-relaxed" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 3, { duration: 1 })}>
@@ -100,12 +141,13 @@ function Total({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const diff = w.previousShows !== null ? w.shows - w.previousShows : null;
   return (
     <div className="relative flex flex-col items-center text-center">
-      <p className={`${display} text-[clamp(30px,8vw,46px)] leading-none`}><Words text="You showed up." reduced={reduced} /></p>
-      <motion.strong className={`${display} mt-2 block text-[clamp(150px,48vw,300px)] leading-[.82]`} initial={hidden(reduced, { scale: 0.3, opacity: 0 })}
+      <p className={`${display} text-[clamp(18px,5vw,28px)] leading-none`}><Words text="You showed up." reduced={reduced} /></p>
+      <motion.strong className={`${heavy} relative mt-4 block overflow-hidden text-[clamp(84px,26vw,180px)] leading-[1]`} initial={hidden(reduced, { scale: 0.3, opacity: 0 })}
         animate={reduced ? { scale: 1, opacity: 1 } : { scale: [0.3, 0.55, 1.18, 1], opacity: [0, 1, 1, 1] }} transition={reduced ? { duration: 0 } : { duration: 2.2, times: [0, 0.15, 0.75, 1], ease: "easeOut", delay: 0.7 }}>
         <Count to={w.shows} reduced={reduced} delay={0.9} duration={1.4} />
+        <Scan reduced={reduced} delay={2.9} />
       </motion.strong>
-      <p className={`${display} text-[clamp(34px,9vw,54px)] leading-none`}><Words text={w.shows === 1 ? "time." : "times."} reduced={reduced} delay={2.4} /></p>
+      <p className={`${display} mt-3 text-[clamp(20px,5.5vw,32px)] leading-none`}><Words text={w.shows === 1 ? "time." : "times."} reduced={reduced} delay={2.4} /></p>
       {w.breakdown && (
         <ul className="mt-7 flex flex-wrap justify-center gap-2">
           {w.breakdown.map((b, i) => (
@@ -124,80 +166,92 @@ function Total({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   );
 }
 
-/** Timing for a contact sheet with n photos (s). */
+/** Timing for a contact sheet with n photos (s). The lookbook starts after its opening line. */
 export function sheetTiming(count: number, kind: "crowd" | "fits") {
-  const start = 2.2;
-  const step = kind === "crowd" ? Math.min(0.42, Math.max(0.14, 4.2 / count)) : Math.min(0.52, Math.max(0.24, 3.6 / count));
+  const start = kind === "crowd" ? 0.6 : 0.9;
+  const step = kind === "crowd" ? Math.min(0.42, Math.max(0.22, 3.6 / count)) : Math.min(0.55, Math.max(0.3, 3.2 / count));
   const zoom = start + count * step + 0.2;
-  return { start, step, zoom, head: zoom + 0.9, total: zoom + 0.9 + 2.6 };
+  return { start, step, zoom, head: zoom + 0.9, total: zoom + 0.9 + 2.8 };
 }
+
+/** Grain for the photo slides: a tiny tiled noise, multiplied in very lightly. */
+const GRAIN = "[background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22160%22><filter id=%22n%22><feTurbulence type=%22fractalNoise%22 baseFrequency=%22.9%22 numOctaves=%222%22/></filter><rect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23n)%22/></svg>')]";
+const OFF_WHITE = "#f1ede4";
+const shortDate = (d: string) => parseDate(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 function Crowd({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const photos = w.crowd!.photos;
   const t = sheetTiming(photos.length, "crowd");
-  const { cols, rows } = sheetGrid(photos.length);
-  // Keep the whole sheet between the controls: each frame is 3:2, so the
-  // height left over for frames sets how wide the sheet can be.
-  const fit = `calc((100dvh - ${310 + rows * 18}px) * ${((1.5 * cols) / rows).toFixed(3)} + ${(cols - 1) * 5 + 32}px)`;
+  const { cols, rows } = crowdGrid(photos.length, "wide");
+  // Keep the whole sheet between the controls: frames are 3:2, so the height left for them sets the width
+  const fit = `calc((100dvh - ${330 + rows * 18}px) * ${((1.5 * cols) / rows).toFixed(3)} + ${(cols - 1) * 4 + 40}px)`;
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center">
-      <motion.div className="pointer-events-none absolute inset-x-0 top-[38%] z-10 text-center" initial={hidden(reduced, { opacity: 1 })} animate={{ opacity: 0, y: -30 }} transition={at(reduced, t.start - 0.3, { duration: 0.6 })}>
-        <p className={`${display} text-[clamp(30px,8.5vw,52px)] leading-[1.02]`}><Words text="All those nights." reduced={reduced} /><br /><Words text="All those moments." reduced={reduced} delay={0.8} /></p>
-      </motion.div>
-      <motion.div className="relative w-full rounded-[6px] bg-[#151c25] px-3 py-5 shadow-[0_30px_80px_#0009] sm:px-4" style={{ transformOrigin: "50% 45%", maxWidth: fit }}
-        initial={hidden(reduced, { scale: 1.4 })} animate={{ scale: 1 }} transition={at(reduced, t.zoom, { duration: 1.3, ease: [0.3, 0, 0.2, 1] })}>
-        {/* Sprocket holes */}
-        <div aria-hidden="true" className="absolute inset-x-3 top-1.5 h-2 bg-[repeating-linear-gradient(90deg,#0b1118_0_9px,transparent_9px_20px)]" />
-        <div aria-hidden="true" className="absolute inset-x-3 bottom-1.5 h-2 bg-[repeating-linear-gradient(90deg,#0b1118_0_9px,transparent_9px_20px)]" />
-        <ul className="grid gap-[5px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {photos.map((p, i) => {
-            const r = seeded(i + 11);
-            return (
-              <motion.li key={p.id} className="relative" initial={hidden(reduced, { opacity: 0, scale: 1.35, x: (r() - 0.5) * 120, y: (r() - 0.5) * 120, rotate: (r() - 0.5) * 10 })}
-                animate={{ opacity: 1, scale: 1, x: 0, y: 0, rotate: 0 }} transition={at(reduced, t.start + i * t.step, { duration: 0.55, ease: [0.2, 0.9, 0.25, 1] })}>
+      <motion.div className="relative w-full rounded-[3px] bg-black px-5 pt-7 pb-6 shadow-[0_40px_90px_#000c]" style={{ transformOrigin: "50% 45%", maxWidth: fit }}
+        initial={hidden(reduced, { scale: 1.07 })} animate={{ scale: 1 }} transition={at(reduced, t.zoom, { duration: 1.6, ease: [0.3, 0, 0.2, 1] })}>
+        {/* Discreet sprocket rows */}
+        <div aria-hidden="true" className="absolute inset-x-5 top-2.5 h-1.5 bg-[repeating-linear-gradient(90deg,#151515_0_8px,transparent_8px_18px)]" />
+        <div aria-hidden="true" className="absolute inset-x-5 bottom-2 h-1.5 bg-[repeating-linear-gradient(90deg,#151515_0_8px,transparent_8px_18px)]" />
+        <ul className="grid gap-x-[6px] gap-y-[4px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {photos.map((p, i) => (
+            <motion.li key={p.id} className="relative" initial={hidden(reduced, { opacity: 0, scale: 1.08 })}
+              animate={{ opacity: 1, scale: 1 }} transition={at(reduced, t.start + i * t.step, { duration: 0.7, ease: [0.25, 0.1, 0.25, 1] })}>
+              <div className="relative aspect-[3/2] overflow-hidden border border-black bg-[#0a0a0a]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.url} alt={`${p.show}, ${p.date}`} className="aspect-[3/2] w-full bg-[#0b1118] object-cover" draggable={false} />
-                <span aria-hidden="true" className="mt-0.5 block font-mono text-[9px] leading-none text-[#e8b04a]">{i + 1}{i % 2 ? "A" : ""} ▸</span>
-              </motion.li>
-            );
-          })}
+                <img src={p.url} alt={`${p.show}, ${p.date}`} className="size-full object-cover" style={{ filter: CROWD_GRADE }} draggable={false} />
+                {/* Muted 35mm film: lifted shadows, a little midtone warmth (soft-light leaves the brightest lights alone), fine grain */}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#15120f] opacity-60 mix-blend-lighten" />
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#ffb47a] opacity-[.1] mix-blend-soft-light" />
+                <div aria-hidden="true" className={`pointer-events-none absolute inset-0 opacity-[.1] mix-blend-overlay ${GRAIN}`} />
+              </div>
+              {/* Frame number and date sit together under their own frame */}
+              <span aria-hidden="true" className="mt-1 flex gap-2 truncate font-strong text-[9px] leading-none font-bold tracking-[.12em]" style={{ color: `${OFF_WHITE}73` }}>
+                <span style={{ color: `${OFF_WHITE}b3` }}>{String(i + 1).padStart(2, "0")}</span>
+                <span className="truncate">{shortDate(p.date).toUpperCase()}</span>
+              </span>
+            </motion.li>
+          ))}
         </ul>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[.09] mix-blend-overlay [background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22160%22><filter id=%22n%22><feTurbulence type=%22fractalNoise%22 baseFrequency=%22.9%22 numOctaves=%222%22/></filter><rect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23n)%22/></svg>')]" />
+        <div aria-hidden="true" className={`pointer-events-none absolute inset-0 opacity-[.07] mix-blend-overlay ${GRAIN}`} />
       </motion.div>
-      <motion.div className="mt-5 text-center" initial={hidden(reduced, { opacity: 0, y: 18 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, t.head)}>
-        <h2 className={`${display} text-[clamp(30px,8vw,50px)] leading-none`}>{w.year}, in the crowd.</h2>
-        <p className="mt-2 font-strong text-[12px] font-bold tracking-[.14em] uppercase" style={{ color: SOFT }}>{plural(w.crowd!.total, "photo")} from {plural(w.crowd!.shows, "show")}</p>
+      <motion.div className="mt-6 text-center" initial={hidden(reduced, { opacity: 0, y: 14 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, t.head)}>
+        <h2 className={`${display} text-[clamp(20px,5.4vw,34px)] leading-tight`} style={{ color: OFF_WHITE }}><Words text={`${w.year}, in the crowd.`} reduced={reduced} delay={t.head} /></h2>
+        <motion.p className="mt-2 font-strong text-[11px] font-bold tracking-[.18em] uppercase" style={{ color: `${OFF_WHITE}99` }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, t.head + 0.7)}>{plural(w.shows, "show")}. Countless memories.</motion.p>
       </motion.div>
     </div>
   );
 }
 
+/**
+ * The lookbook: a white magazine page. Small, equal 3:4 photos in three columns (a short last
+ * row is centred), a sequence number under each, and quiet black type. Photos keep their own colours.
+ */
 function Fits({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const photos = w.fits!.photos;
   const t = sheetTiming(photos.length, "fits");
-  const { cols } = sheetGrid(photos.length, true);
+  const rows = Math.ceil(photos.length / 3);
+  // Small tiles: at most 132px wide, and never taller than the page allows
+  const tile = `min(132px, calc((100dvh - ${360 + rows * 30}px) / ${rows} * .75))`;
   return (
-    <div className="relative flex h-full w-full flex-col justify-center">
-      <motion.div className="pointer-events-none absolute inset-x-0 top-[36%] z-10 text-center" initial={hidden(reduced, { opacity: 1 })} animate={{ opacity: 0 }} transition={at(reduced, t.start - 0.3, { duration: 0.5 })}>
-        <p className="font-serif text-[clamp(34px,9vw,58px)] leading-[1.02]"><Words text="You didn’t just show up." reduced={reduced} /><br /><em><Words text="You showed out." reduced={reduced} delay={0.9} /></em></p>
-      </motion.div>
-      <motion.div className="flex items-baseline justify-between border-b-2 border-[#101924] pb-2" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, t.start)}>
-        <span className="font-strong text-[11px] font-bold tracking-[.18em] uppercase">Afterset · the {w.year} lookbook</span>
-        <span className="font-strong text-[11px] font-bold tracking-[.18em] uppercase">{photos.length} looks</span>
-      </motion.div>
-      <motion.ul className="mx-auto mt-4 grid w-full gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, maxWidth: cols === 2 ? 420 : 560, transformOrigin: "50% 40%" }}
-        initial={hidden(reduced, { scale: 1.18 })} animate={{ scale: 1 }} transition={at(reduced, t.zoom, { duration: 1.2 })}>
+    <div className="relative flex h-full w-full flex-col items-center justify-center text-[#111111]">
+      <motion.p className="font-strong text-[10px] font-bold tracking-[.32em] uppercase" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.2, { duration: 0.8 })}>
+        Afterset / {w.year}
+      </motion.p>
+      <ul className="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-5" style={{ width: `calc(${tile} * 3 + 2rem)` }}>
         {photos.map((p, i) => (
-          <motion.li key={p.id} initial={hidden(reduced, { opacity: 0, y: 40, clipPath: "inset(0 0 100% 0)" })} animate={{ opacity: 1, y: 0, clipPath: "inset(0 0 0% 0)" }} transition={at(reduced, t.start + i * t.step, { duration: 0.7 })}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.url} alt={`Outfit at ${p.show}, ${p.date}`} className="aspect-[3/4] w-full bg-[#ddd8cf] object-cover" draggable={false} />
-            <span className="mt-1 block font-strong text-[10px] font-bold tracking-[.14em]">LOOK {String(i + 1).padStart(2, "0")}</span>
+          <motion.li key={p.id} style={{ width: tile }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, t.start + i * t.step, { duration: 0.9, ease: "easeOut" })}>
+            <div className="aspect-[3/4] overflow-hidden bg-[#f2f2f2]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.url} alt={`Outfit at ${p.show}, ${p.date}`} className="size-full object-cover object-[50%_30%]" draggable={false} />
+            </div>
+            <span aria-hidden="true" className="mt-1.5 block text-center font-strong text-[9px] leading-none font-bold tracking-[.18em] text-[#111111b3]">{String(i + 1).padStart(2, "0")}</span>
           </motion.li>
         ))}
-      </motion.ul>
-      <motion.h2 className="mt-5 font-serif text-[clamp(40px,11vw,68px)] leading-none" initial={hidden(reduced, { opacity: 0, y: 18 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, t.head)}>
-        Your {w.year} in fits.
-      </motion.h2>
+      </ul>
+      <motion.div className="mt-10 text-center" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, t.head, { duration: 1 })}>
+        <h2 className={`${editorial} text-[clamp(28px,6vw,42px)] leading-none tracking-[.02em] uppercase`}>{w.year}, in fits.</h2>
+        <p className="mt-3 font-strong text-[10px] font-bold tracking-[.3em] text-[#111111a6] uppercase">A year of showing up in style.</p>
+      </motion.div>
     </div>
   );
 }
@@ -207,18 +261,18 @@ function Lineup({ w, reduced, username }: { w: YearlyWrappedData; username: stri
   const restAt = 0.9, secondAt = restAt + Math.min(rest.length, 14) * 0.07 + 0.4, headAt = secondAt + second.length * 0.35 + 0.5;
   return (
     <div className="relative flex flex-col items-center text-center">
-      <motion.p className="font-strong text-[11px] font-bold tracking-[.3em] text-[#b8eeef] uppercase" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>@{username} presents</motion.p>
-      <p className={`${display} mt-1 text-[clamp(22px,6vw,32px)] leading-tight`}><Words text={w.repeats ? "The artists you kept coming back to." : `Your ${w.year} lineup.`} reduced={reduced} delay={0.2} /></p>
+      <motion.p className={`${kicker} text-[10px] tracking-[.24em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>@{username} presents</motion.p>
+      <p className={`${display} mt-2 text-[clamp(14px,3.8vw,20px)] leading-snug`}><Words text={w.repeats ? "The artists you kept coming back to." : `Your ${w.year} lineup.`} reduced={reduced} delay={0.2} /></p>
       {/* Headliner sits on top of the poster but lands last */}
       {head && (
-        <motion.div className="mt-6" initial={hidden(reduced, { opacity: 0, scale: 1.6, letterSpacing: "0.2em" })} animate={{ opacity: 1, scale: 1, letterSpacing: "-0.05em" }} transition={at(reduced, headAt, { duration: 0.9 })}>
-          <strong className={`${display} block text-[clamp(44px,13vw,96px)] leading-[.9] break-words`}>{head.artist.name}</strong>
+        <motion.div className="mt-6" initial={hidden(reduced, { opacity: 0, scale: 1.4 })} animate={{ opacity: 1, scale: 1 }} transition={at(reduced, headAt, { duration: 0.9 })}>
+          <strong className={`${heavy} block text-[clamp(28px,8vw,58px)] leading-[1.05]`}>{head.artist.name}</strong>
           <span className="mt-2 block font-strong text-[15px] font-bold tracking-[.2em] text-[#b8eeef] uppercase">{head.count} {head.count === 1 ? "time" : "times"}</span>
         </motion.div>
       )}
       <div className="mt-5 space-y-1">
         {second.map((a, i) => (
-          <motion.p key={a.artist.id} className={`${display} text-[clamp(24px,7vw,42px)] leading-tight`} initial={hidden(reduced, { opacity: 0, y: 24 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, secondAt + i * 0.35)}>
+          <motion.p key={a.artist.id} className={`${display} text-[clamp(17px,4.6vw,28px)] leading-tight`} initial={hidden(reduced, { opacity: 0, y: 24 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, secondAt + i * 0.35)}>
             {a.artist.name}{a.count > 1 && <span className="ml-2 align-middle font-strong text-[13px] tracking-normal opacity-70">×{a.count}</span>}
           </motion.p>
         ))}
@@ -242,7 +296,7 @@ function Discoveries({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const from = useMemo(() => names.map(() => ({ x: (rand() - 0.5) * 340, y: -260 - rand() * 220, r: (rand() - 0.5) * 50 })), [names, rand]);
   return (
     <div className="relative flex flex-col">
-      <p className={`${display} text-[clamp(28px,8vw,46px)] leading-[1]`}><Words text="New sounds." reduced={reduced} /><br /><Words text="New obsessions." reduced={reduced} delay={0.5} /></p>
+      <p className={`${display} text-[clamp(18px,5vw,30px)] leading-[1.25]`}><Words text="New sounds." reduced={reduced} /><br /><span className="text-[#b8eeef]"><Words text="New obsessions." reduced={reduced} delay={0.5} /></span></p>
       <ul className="mt-6 flex flex-wrap gap-1.5">
         {names.map((a, i) => (
           <motion.li key={a.id} className="rounded-full px-3 py-1.5 font-strong text-[13px] font-bold ring-[1.5px] ring-current" initial={hidden(reduced, { opacity: 0, ...from[i], rotate: from[i].r })}
@@ -253,7 +307,7 @@ function Discoveries({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
         {w.newArtists.length > names.length && <li className="px-2 py-1.5 font-strong text-[13px] font-bold" style={{ color: SOFT }}>+{w.newArtists.length - names.length} more</li>}
       </ul>
       <motion.div className="mt-7" initial={hidden(reduced, { opacity: 0, y: 20 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, 1.6 + names.length * 0.06)}>
-        <strong className={`${display} text-[clamp(64px,19vw,120px)] leading-[.85]`}><Count to={w.newArtists.length} reduced={reduced} delay={1.7 + names.length * 0.06} /> new {w.newArtists.length === 1 ? "artist" : "artists"}.</strong>
+        <strong className={`${heavy} block text-[clamp(32px,9vw,64px)] leading-[1.05]`}><Count to={w.newArtists.length} reduced={reduced} delay={1.7 + names.length * 0.06} /> new {w.newArtists.length === 1 ? "artist" : "artists"}.</strong>
         <p className="mt-2 text-[13px]" style={{ color: SOFT }}>{w.firstLoggedYear ? "Your first year in the diary, so every artist is new to it." : "First time in your logged history."}</p>
       </motion.div>
     </div>
@@ -266,7 +320,7 @@ function Genres({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const head = g.evenness >= 0.75 ? "Your year had range." : `${g.slices[0].genre} had your heart.`;
   return (
     <div className="relative flex flex-col">
-      <p className={`${display} text-[clamp(28px,8vw,46px)] leading-[1]`}><Words text={head} reduced={reduced} delay={3.2} /></p>
+      <p className={`${display} text-[clamp(18px,5vw,30px)] leading-[1.2]`}><Words text={head} reduced={reduced} delay={3.2} /></p>
       <div className="relative mt-4 aspect-square w-full max-w-[min(460px,calc(100dvh-380px))] self-center">
         <svg viewBox="0 0 100 100" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
           {clusters.map((c, ci) =>
@@ -334,8 +388,8 @@ function Places({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
         ))}
       </ul>
       <motion.div className="mt-auto pt-5" initial={hidden(reduced, { opacity: 0, y: 16 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, stampAt + order.length * 0.12 + 0.3)}>
-        <p className="font-strong text-[12px] font-bold tracking-[.16em] uppercase" style={{ color: SOFT }}>You followed the music.</p>
-        <h2 className={`${display} mt-1 text-[clamp(32px,9vw,54px)] leading-[.95]`}>{plural(p.cities.length, "city", "cities")}. {plural(p.countries.length, "country", "countries")}.</h2>
+        <p className={`${kicker} text-[10px] tracking-[.18em]`} style={{ color: SOFT }}>You followed the music.</p>
+        <h2 className={`${display} mt-2 text-[clamp(22px,6vw,36px)] leading-[1.15]`}>{plural(p.cities.length, "city", "cities")}. {plural(p.countries.length, "country", "countries")}.</h2>
         {p.topCity && <p className="mt-2 text-[13px]" style={{ color: SOFT }}>Most nights out: {p.topCity.city}, {plural(p.topCity.count, "show")}. Every city is stamped in your concert passport.</p>}
       </motion.div>
     </div>
@@ -347,7 +401,7 @@ function Festivals({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const list = w.festivals.slice(0, 8);
   return (
     <div className="relative flex flex-col">
-      <p className="font-strong text-[12px] font-bold tracking-[.16em] uppercase" style={{ color: SOFT }}>Festival season</p>
+      <p className={`${kicker} text-[10px] tracking-[.18em]`} style={{ color: SOFT }}>Festival season</p>
       <div className="relative mt-6 h-[min(46vh,360px)] w-full">
         {list.map((f, i) => {
           const rot = ((i * 37) % 13) - 6;
@@ -362,7 +416,7 @@ function Festivals({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
         })}
       </div>
       <motion.div className="mt-12" initial={hidden(reduced, { opacity: 0, y: 16 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, 0.9 + list.length * 0.5)}>
-        <h2 className={`${display} text-[clamp(44px,13vw,82px)] leading-[.9]`}><Count to={w.festivals.length} reduced={reduced} delay={0.9 + list.length * 0.5} /> {w.festivals.length === 1 ? "festival" : "festivals"}.</h2>
+        <h2 className={`${heavy} text-[clamp(30px,8.5vw,56px)] leading-[1.05]`}><Count to={w.festivals.length} reduced={reduced} delay={0.9 + list.length * 0.5} /> {w.festivals.length === 1 ? "festival" : "festivals"}.</h2>
         <p className="mt-2 text-[13px]" style={{ color: SOFT }}>{w.festivals.some((f) => f.repeat) ? "Some old friends among them. " : ""}Each wristband joins your collection.</p>
       </motion.div>
     </div>
@@ -393,8 +447,8 @@ function Months({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
         })}
       </div>
       <motion.div className="mt-8" initial={hidden(reduced, { opacity: 0, y: 18 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, doneAt + 0.5)}>
-        <h2 className={`${display} text-[clamp(36px,10.5vw,66px)] leading-[.92]`}>{tied ? `${m.label}, tied.` : `${m.label} was your era.`}</h2>
-        <p className={`${display} mt-2 text-[clamp(22px,6vw,32px)] leading-none text-[#b8eeef]`}><Count to={m.max} reduced={reduced} delay={doneAt + 0.6} duration={0.8} /> {m.max === 1 ? "night" : "nights"} out{tied ? " each" : ""}.</p>
+        <h2 className={`${display} text-[clamp(24px,6.6vw,42px)] leading-[1.12]`}>{tied ? `${m.label}, tied.` : `${m.label} was your era.`}</h2>
+        <p className={`${display} mt-3 text-[clamp(15px,4.2vw,22px)] leading-none text-[#b8eeef]`}><Count to={m.max} reduced={reduced} delay={doneAt + 0.6} duration={0.8} /> {m.max === 1 ? "night" : "nights"} out{tied ? " each" : ""}.</p>
       </motion.div>
     </div>
   );
@@ -407,7 +461,7 @@ function Night({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const date = parseDate(e.event.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   return (
     <div className="relative flex flex-col">
-      <p className="font-strong text-[12px] font-bold tracking-[.16em] uppercase" style={{ color: SOFT }}><Words text="One night stood above the rest." reduced={reduced} step={0.06} /></p>
+      <p className={`${display} text-[clamp(14px,3.8vw,20px)] leading-snug`}><Words text="One night stood above the rest." reduced={reduced} step={0.06} /></p>
       <div className="relative mt-5 aspect-[4/3] w-full overflow-hidden rounded-[14px] bg-black">
         {x.photo ? (
           <motion.img src={x.photo} alt={`${name}, ${date}`} className="size-full object-cover" draggable={false}
@@ -417,7 +471,7 @@ function Night({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
             initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 1, { duration: 2 })} />
         )}
       </div>
-      <motion.h2 className={`${display} mt-5 text-[clamp(40px,12vw,80px)] leading-[.9] break-words`} initial={hidden(reduced, { opacity: 0, y: 30 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, 2.6, { duration: 0.9 })}>{name}</motion.h2>
+      <motion.h2 className={`${heavy} mt-5 text-[clamp(26px,7.5vw,52px)] leading-[1.05]`} initial={hidden(reduced, { opacity: 0, clipPath: "inset(0 100% 0 0)", x: -24 })} animate={{ opacity: 1, clipPath: "inset(0 0% 0 0)", x: 0 }} transition={at(reduced, 2.6, { duration: 0.9 })}>{name}</motion.h2>
       <motion.p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 3.4)}>
         <span>{[e.venue?.name, e.place.city].filter(Boolean).join(", ")}</span>
         <span>{date}</span>
@@ -427,47 +481,66 @@ function Night({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   );
 }
 
+/** How long the fingerprint takes to grow, and when the rest of the DNA slide follows it. */
+export const DNA_ART_MS = 4600;
+const DNA_ART_DELAY = 0.4;
+
+/** The fingerprint on a canvas: drawn by a rAF loop (no React renders per frame), settling on the exact poster image. */
+function Fingerprint({ dims, reduced }: { dims: { key: string; value: number }[]; reduced: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fp = useMemo(() => buildFingerprint(scoresFrom(dims)), [dims]);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const size = cv.clientWidth || 360;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = cv.height = Math.round(size * dpr);
+    const ctx = cv.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const draw = (p: number) => {
+      ctx.clearRect(0, 0, size, size);
+      drawFingerprint(ctx, fp, size / 2, size / 2, size, p);
+    };
+    if (reduced) {
+      draw(1);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now() + DNA_ART_DELAY * 1000;
+    const tick = (now: number) => {
+      const p = Math.max(0, Math.min(1, (now - t0) / DNA_ART_MS));
+      draw(p);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [fp, reduced]);
+  return <canvas ref={ref} className="size-full" aria-hidden="true" />;
+}
+
 function DnaSlide({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
   const dna = w.dna;
   const dims = dna.dimensions;
   const pt = (i: number, v: number) => axisPoint(i, v).map((c) => c * 100) as [number, number];
   const poly = (v: (i: number) => number) => dims.map((_, i) => pt(i, v(i)).join(",")).join(" ");
   const name = dna.archetype?.name ?? "Still forming";
+  const nameAt = DNA_ART_DELAY + DNA_ART_MS / 1000 + 0.2;
+  const chartAt = nameAt + 0.9;
   return (
     <div className="relative flex flex-col">
-      <p className="font-strong text-[12px] font-bold tracking-[.16em] uppercase text-[#b8eeef]">Your {w.year} Music DNA</p>
-      <div className="relative mx-auto mt-2 aspect-square w-full max-w-[340px]">
-        <svg viewBox="-12 -6 124 118" className="size-full overflow-visible" aria-hidden="true">
-          {dims.map((_, i) => {
-            const [x, y] = pt(i, 1);
-            return <motion.circle key={`p${i}`} cx={x} cy={y} r="1.4" fill={ICE} initial={hidden(reduced, { opacity: 0, scale: 0 })} animate={{ opacity: [0, 1, 0.6], scale: 1 }} transition={at(reduced, 0.2 + i * 0.12, { duration: 0.8 })} />;
-          })}
-          {dims.map((_, i) => {
-            const [x, y] = pt(i, 1);
-            return <motion.line key={`a${i}`} x1="50" y1="50" x2={x} y2={y} stroke="#f0f5f4" strokeOpacity=".22" strokeWidth=".4" initial={hidden(reduced, { pathLength: 0 })} animate={{ pathLength: 1 }} transition={at(reduced, 0.9 + i * 0.1, { duration: 0.6 })} />;
-          })}
-          {[0.5, 1].map((r) => <motion.polygon key={r} points={poly(() => r)} fill="none" stroke="#f0f5f4" strokeOpacity=".12" strokeWidth=".4" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 1.4)} />)}
-          <motion.polygon points={poly((i) => Math.max(0.05, dims[i].value))} fill={ICE} fillOpacity=".22" stroke={ICE} strokeWidth="1" strokeLinejoin="round" style={{ transformOrigin: "50px 50px" }}
-            initial={hidden(reduced, { scale: 0, opacity: 0 })} animate={{ scale: 1, opacity: 1 }} transition={at(reduced, 1.8, { duration: 1.4 })} />
-          {dims.map((d, i) => {
-            const [x, y] = pt(i, 1.27);
-            return (
-              <motion.text key={d.key} x={x} y={y} textAnchor={Math.abs(x - 50) < 4 ? "middle" : x > 50 ? "start" : "end"} dominantBaseline="middle" fill="currentColor" fontSize="4.6" fontWeight="700"
-                initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 4.4 + i * 0.12)}>
-                {d.label} <tspan fill={ICE}>{Math.round(d.value * 100)}</tspan>
-              </motion.text>
-            );
-          })}
-        </svg>
+      <motion.p className={`${kicker} text-[10px] tracking-[.18em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>Your {w.year} Music DNA</motion.p>
+      <div className="relative mx-auto mt-1 aspect-square w-full max-w-[min(400px,calc(100dvh-470px))] min-w-[220px]" role="img"
+        aria-label={`A fingerprint drawn from your five scores: ${dims.map((d) => `${d.label} ${Math.round(d.value * 100)}`).join(", ")}`}>
+        <Fingerprint dims={dims} reduced={reduced} />
       </div>
-      <h2 className={`${display} mt-1 text-[clamp(40px,12vw,78px)] leading-[.9]`} aria-label={name}>
+      <h2 className={`${heavy} text-[clamp(26px,7.2vw,50px)] leading-[1.1]`} aria-label={name}>
         {name.split(" ").map((word, wi, all) => {
           const before = all.slice(0, wi).join(" ").length + (wi ? 1 : 0);
           return (
             // Words wrap as a unit; the margin keeps the space that inline-block letters would lose
             <span key={wi} aria-hidden="true" className="inline-block whitespace-nowrap" style={{ marginRight: wi < all.length - 1 ? "0.26em" : undefined }}>
               {word.split("").map((ch, i) => (
-                <motion.span key={i} className="inline-block" initial={hidden(reduced, { opacity: 0, y: "0.4em", rotateX: 90 })} animate={{ opacity: 1, y: 0, rotateX: 0 }} transition={at(reduced, 3.1 + (before + i) * 0.04, { duration: 0.5 })}>
+                <motion.span key={i} className="inline-block" initial={hidden(reduced, { opacity: 0, x: "-0.6em", scaleX: 1.8 })} animate={{ opacity: 1, x: 0, scaleX: 1 }} transition={at(reduced, nameAt + (before + i) * 0.045, { duration: 0.55 })}>
                   {ch}
                 </motion.span>
               ))}
@@ -475,7 +548,26 @@ function DnaSlide({ w, reduced }: { w: YearlyWrappedData } & SlideProps) {
           );
         })}
       </h2>
-      <motion.p className="mt-3 text-[15px] leading-relaxed" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 5)}>
+      <motion.div className="mt-3 grid grid-cols-[minmax(0,140px)_1fr] items-center gap-5" initial={hidden(reduced, { opacity: 0, y: 12 })} animate={{ opacity: 1, y: 0 }} transition={at(reduced, chartAt)}>
+        <svg viewBox="-4 -4 108 108" className="w-full overflow-visible" aria-hidden="true">
+          {dims.map((_, i) => {
+            const [x, y] = pt(i, 1);
+            return <line key={`a${i}`} x1="50" y1="50" x2={x} y2={y} stroke="#f0f5f4" strokeOpacity=".22" strokeWidth=".6" />;
+          })}
+          {[0.5, 1].map((r) => <polygon key={r} points={poly(() => r)} fill="none" stroke="#f0f5f4" strokeOpacity=".16" strokeWidth=".6" />)}
+          <motion.polygon points={poly((i) => Math.max(0.05, dims[i].value))} fill={ICE} fillOpacity=".22" stroke={ICE} strokeWidth="1.4" strokeLinejoin="round" style={{ transformOrigin: "50px 50px" }}
+            initial={hidden(reduced, { scale: 0 })} animate={{ scale: 1 }} transition={at(reduced, chartAt + 0.2, { duration: 0.9 })} />
+        </svg>
+        <dl className="grid gap-1">
+          {dims.map((d) => (
+            <div key={d.key} className="flex items-baseline justify-between gap-3 border-b border-[#f0f5f41f] pb-1">
+              <dt className="font-strong text-[12px] font-bold tracking-[.1em] uppercase" style={{ color: SOFT }}>{d.label}</dt>
+              <dd className="font-strong text-[15px] font-extrabold tabular-nums text-[#b8eeef]">{Math.round(d.value * 100)}</dd>
+            </div>
+          ))}
+        </dl>
+      </motion.div>
+      <motion.p className="mt-3 line-clamp-2 text-[13px] leading-relaxed" style={{ color: SOFT }} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, chartAt + 0.6)}>
         {dna.ready && dna.archetype ? `${dna.archetype.tagline} ${dna.explanation}` : `Based on ${plural(w.shows, "show")}, it’s too early to call. Music DNA needs at least three shows in a year; here’s how the five sides look so far.`}
       </motion.p>
     </div>
@@ -486,9 +578,10 @@ function Summary({ w, reduced, actions }: { w: YearlyWrappedData; actions: React
   const rows = summaryRows(w);
   return (
     <div className="relative flex flex-col">
-      <motion.p className="font-strong text-[12px] font-bold tracking-[.2em] text-[#b8eeef] uppercase" initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>Afterset Wrapped</motion.p>
-      <motion.h2 className={`${display} text-[clamp(90px,28vw,170px)] leading-[.82]`} initial={hidden(reduced, { opacity: 0, scale: 0.8 })} animate={{ opacity: 1, scale: 1 }} transition={at(reduced, 0.2, { duration: 0.9 })}>{w.year}</motion.h2>
-      <motion.p className={`${display} mt-2 text-[clamp(24px,7vw,40px)] leading-tight text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0, x: -20 })} animate={{ opacity: 1, x: 0 }} transition={at(reduced, 0.7)}>
+      <motion.p className={`${kicker} text-[10px] tracking-[.2em] text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0 })} animate={{ opacity: 1 }} transition={at(reduced, 0.1)}>Afterset Wrapped</motion.p>
+      <h2 className={`${heavy} relative mt-1 whitespace-nowrap text-[clamp(56px,15vw,108px)] leading-[1.05]`}><Converge text={String(w.year)} reduced={reduced} delay={0.2} duration={1.1} spread={0.3} /><Scan reduced={reduced} delay={1.3} /></h2>
+      <p className={`${display} mt-2 text-[clamp(13px,3.5vw,18px)] leading-snug`}><Words text="A year worth remembering." reduced={reduced} delay={0.5} step={0.07} /></p>
+      <motion.p className={`${display} mt-3 text-[clamp(18px,5vw,28px)] leading-tight text-[#b8eeef]`} initial={hidden(reduced, { opacity: 0, x: -20 })} animate={{ opacity: 1, x: 0 }} transition={at(reduced, 0.7)}>
         {w.dna.ready && w.dna.archetype ? w.dna.archetype.name : `${plural(w.shows, "night")} out`}
       </motion.p>
       <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4">
@@ -513,7 +606,7 @@ export function buildSlides(w: YearlyWrappedData, username: string, summaryActio
   s.push({ key: "open", label: `Your ${w.year} in live music`, ...DARK, bg: "#070b10", glow: ["#26878a", "#356bb8"], ms: 6000, render: (p) => <Opening w={w} {...p} /> });
   s.push({ key: "total", label: `${w.shows} shows`, ...DARK, glow: ["#356bb8", "#26878a"], ms: 7000, render: (p) => <Total w={w} {...p} /> });
   if (w.crowd) s.push({ key: "crowd", label: `${w.year}, in the crowd`, ...DARK, bg: "#0b1118", glow: ["#c4568c", "#356bb8"], ms: sheetTiming(w.crowd.photos.length, "crowd").total * 1000, exportAs: "crowd", wide: true, render: (p) => <Crowd w={w} {...p} /> });
-  if (w.fits) s.push({ key: "fits", label: `Your ${w.year} in fits`, bg: "#f2efe9", ink: "#101924", glow: ["#ffffff", "#f6dde9"], ms: sheetTiming(w.fits.photos.length, "fits").total * 1000, exportAs: "fits", wide: true, render: (p) => <Fits w={w} {...p} /> });
+  if (w.fits) s.push({ key: "fits", label: `Your ${w.year} in fits`, bg: "#ffffff", ink: "#111111", glow: ["#ffffff", "#ffffff"], ms: sheetTiming(w.fits.photos.length, "fits").total * 1000, exportAs: "fits", wide: true, render: (p) => <Fits w={w} {...p} /> });
   if (w.lineup.length) s.push({ key: "lineup", label: w.repeats ? "The artists you kept coming back to" : `Your ${w.year} lineup`, ...DARK, glow: ["#c4568c", "#26878a"], ms: 8500, exportAs: "lineup", render: (p) => <Lineup w={w} username={username} {...p} /> });
   if (w.newArtists.length) s.push({ key: "new", label: `${w.newArtists.length} new artists`, ...DARK, glow: ["#7f9f32", "#26878a"], ms: Math.max(6500, 3500 + Math.min(28, w.newArtists.length) * 60), render: (p) => <Discoveries w={w} {...p} /> });
   if (w.genres) s.push({ key: "genres", label: "Your genre universe", ...DARK, glow: ["#4a72d0", "#36abab"], ms: 8000, exportAs: "genres", render: (p) => <Genres w={w} {...p} /> });
@@ -521,7 +614,7 @@ export function buildSlides(w: YearlyWrappedData, username: string, summaryActio
   if (w.festivals.length) s.push({ key: "festivals", label: `${w.festivals.length} festivals`, ...DARK, glow: ["#d07f35", "#c4568c"], ms: 3500 + Math.min(8, w.festivals.length) * 500 + 2500, render: (p) => <Festivals w={w} {...p} /> });
   if (w.months && w.shows >= 2) s.push({ key: "months", label: `Busiest month: ${w.months.label}`, ...DARK, glow: ["#356bb8", "#b8eeef"], ms: 7000, render: (p) => <Months w={w} {...p} /> });
   if (w.night) s.push({ key: "night", label: "Night of the year", ...DARK, bg: "#05080c", glow: ["#b8eeef", "#c4568c"], ms: 8000, render: (p) => <Night w={w} {...p} /> });
-  s.push({ key: "dna", label: w.dna.archetype && w.dna.ready ? `You were ${w.dna.archetype.name}` : "Your Music DNA", ...DARK, glow: ["#26878a", "#c4568c"], ms: 9500, exportAs: "dna", render: (p) => <DnaSlide w={w} {...p} /> });
+  s.push({ key: "dna", label: w.dna.archetype && w.dna.ready ? `You were ${w.dna.archetype.name}` : "Your Music DNA", ...DARK, glow: ["#26878a", "#c4568c"], ms: 13000, exportAs: "dna", render: (p) => <DnaSlide w={w} {...p} /> });
   s.push({ key: "summary", label: `${w.year} in summary`, ...DARK, glow: ["#26878a", "#356bb8"], ms: 0, render: (p) => <Summary w={w} actions={summaryActions} {...p} /> });
   return s;
 }

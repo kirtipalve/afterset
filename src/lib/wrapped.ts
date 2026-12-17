@@ -19,8 +19,14 @@ import { EVENT_TYPE_LABEL, type Artist, type Entry, type EventType, type Genre, 
 import { MONTHS_LONG, yearOf } from "./util";
 
 /** Most photos on the crowd contact sheet; most on the fits lookbook. */
-export const CROWD_MAX = 24;
-export const FITS_MAX = 12;
+export const CROWD_MAX = 12;
+export const FITS_MAX = 9;
+/**
+ * How many photos make a whole grid, so there are never empty tiles: the contact sheet uses
+ * 12, 9, 6, 4 or fewer than 4. The lookbook takes up to 9 and centres a short last row.
+ */
+export const crowdCount = (n: number) => (n >= 12 ? 12 : n >= 9 ? 9 : n >= 6 ? 6 : n >= 4 ? 4 : n);
+export const fitsCount = (n: number) => Math.min(n, FITS_MAX);
 /** Fewer Fit Check photos than this and the fits slide is left out. */
 export const FITS_MIN = 3;
 
@@ -65,8 +71,9 @@ export interface YearlyWrappedData {
   /** Shows by type, when the year has more than one type. */
   breakdown: { type: EventType; label: string; count: number }[] | null;
   previousShows: number | null;
-  crowd: { photos: WrappedPhoto[]; total: number; shows: number } | null;
-  fits: { photos: WrappedPhoto[]; total: number; shows: number } | null;
+  /** photos: what the slide shows; total and shows: everything that year; nights: shows among the photos shown. */
+  crowd: { photos: WrappedPhoto[]; total: number; shows: number; nights: number } | null;
+  fits: { photos: WrappedPhoto[]; total: number; shows: number; nights: number } | null;
   /** This year's artists, most seen first (ties: seen more in total, then earliest, then name). */
   lineup: LineupArtist[];
   /** At least one artist seen at two or more shows this year. */
@@ -86,7 +93,7 @@ const brandOf = (name: string) => name.replace(/\s*(?:'|’)?(?:19|20)\d{2}\s*$/
 const listNames = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Round-robin over shows, so every show gets a photo before any gets a second. Oldest first. */
-export function pickPhotos(entries: Entry[], take: (e: Entry) => Photo[], max: number): { photos: WrappedPhoto[]; total: number; shows: number } {
+export function pickPhotos(entries: Entry[], take: (e: Entry) => Photo[], max: number, whole: (n: number) => number = (n) => n): { photos: WrappedPhoto[]; total: number; shows: number; nights: number } {
   const per = entries
     .map((e) => {
       const ps = take(e).filter((p) => !!p.url);
@@ -104,9 +111,11 @@ export function pickPhotos(entries: Entry[], take: (e: Entry) => Photo[], max: n
       if (p && picked.length < max) picked.push({ w: { id: p.id, url: p.url!, attendanceId: x.e.attendance.id, show: x.e.event.name, date: x.e.event.startDate }, show, round });
     });
   }
+  // Picks are round by round (one per show first), so trimming to a whole grid drops repeats, not shows
+  const kept = picked.slice(0, whole(picked.length));
   // Back in date order, like frames on a roll of film
-  picked.sort((a, b) => a.show - b.show || a.round - b.round);
-  return { photos: picked.map((p) => p.w), total, shows: per.length };
+  kept.sort((a, b) => a.show - b.show || a.round - b.round);
+  return { photos: kept.map((p) => p.w), total, shows: per.length, nights: new Set(kept.map((p) => p.w.attendanceId)).size };
 }
 
 export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
@@ -117,8 +126,9 @@ export function yearlyWrapped(lib: Library, year: number): YearlyWrappedData {
   const types = (Object.keys(f.typeCounts) as EventType[]).filter((t) => f.typeCounts[t] > 0).sort((a, b) => f.typeCounts[b] - f.typeCounts[a]);
   const breakdown = types.length >= 2 ? types.map((t) => ({ type: t, label: EVENT_TYPE_LABEL[t], count: f.typeCounts[t] })) : null;
 
-  const crowd = pickPhotos(entries, (e) => e.photos, CROWD_MAX);
-  const fits = pickPhotos(entries, (e) => e.fits, FITS_MAX);
+  const crowd = pickPhotos(entries, (e) => e.photos, CROWD_MAX, crowdCount);
+  // One look per concert first (the first fit uploaded for it); more only if there are too few concerts
+  const fits = pickPhotos(entries, (e) => e.fits, FITS_MAX, fitsCount);
 
   const lineup: LineupArtist[] = f.artists
     .map((a) => ({ artist: a.artist, count: a.count, total: a.total, first: a.first.event.startDate }))
